@@ -244,7 +244,28 @@ function buildBuilderFunnelPeriod(records, start, end) {
     ...summarize(inPeriod.filter((event) => event.builder === key)),
     devices: summarizeDevices(inPeriod.filter((event) => event.builder === key)),
   }))
-  return { ...summarize(inPeriod), builders }
+  const warehouseEvents = inPeriod.filter(event => event.builder === "warehouse")
+  const warehouseViews = new Map()
+  for (const event of warehouseEvents) {
+    if (event.event_name !== "builder_viewed") continue
+    const first = warehouseViews.get(event.journey_id)
+    if (!first || Date.parse(event.occurred_at) < Date.parse(first.occurred_at)) warehouseViews.set(event.journey_id, event)
+  }
+  const entries = [
+    ["home_size_picker", "Homepage size picker"],
+    ["builder_entry", "Other builder arrivals"],
+    ["untagged", "Untagged journeys"],
+  ]
+  const knownEntries = new Set(entries.slice(0, 2).map(([key]) => key))
+  const groupedEvents = new Map(entries.map(([key]) => [key, []]))
+  for (const event of warehouseEvents) {
+    const view = warehouseViews.get(event.journey_id)
+    if (!view) continue
+    const tag = view.properties?.entry_path
+    groupedEvents.get(knownEntries.has(tag) ? tag : "untagged").push(event)
+  }
+  const warehouseEntries = entries.map(([key, label]) => ({ key, label, ...summarize(groupedEvents.get(key)) }))
+  return { ...summarize(inPeriod), builders, warehouseEntries }
 }
 
 function buildBuilderFunnels(records, start, end, previousStart, previousEnd) {
