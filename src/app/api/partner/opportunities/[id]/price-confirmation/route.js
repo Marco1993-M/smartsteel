@@ -1,3 +1,4 @@
+import { scopePartnerOpportunities } from "lib/afgriCullinanReferral"
 import { portalForKey } from "lib/partnerPortals.mjs"
 import { NextResponse } from "next/server"
 import { getPartnerRequestContext } from "lib/partnerRouteAuth"
@@ -13,7 +14,7 @@ export async function GET(request, { params }) {
   const { id } = await params
 
   let query = supabaseServer.from("partner_opportunities").select("*").eq("id", id).eq("partner_id", context.membership.partner_id)
-  if (context.membership.role === "salesperson") query = query.eq("membership_id", context.membership.id)
+  query = scopePartnerOpportunities(query, context.membership)
   const { data, error } = await query.maybeSingle()
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
   if (!data) return NextResponse.json({ error: "Price confirmation not found." }, { status: 404 })

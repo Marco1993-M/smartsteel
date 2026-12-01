@@ -1,3 +1,4 @@
+import { scopePartnerOpportunities } from "lib/afgriCullinanReferral"
 import { NextResponse } from "next/server"
 import { getPartnerRequestContext } from "lib/partnerRouteAuth"
 import { supabaseServer } from "lib/supabase-server"
@@ -75,7 +76,7 @@ export async function GET(request) {
     .neq("fulfilment_status", "cancelled")
     .order("updated_at", { ascending: false })
 
-  if (context.membership.role === "salesperson") query = query.eq("membership_id", context.membership.id)
+  query = scopePartnerOpportunities(query, context.membership)
   if (isAfgri && scope === "branch" && context.membership.primary_branch_id) {
     query = query.eq("origin_branch_id", context.membership.primary_branch_id)
   }
@@ -152,13 +153,12 @@ export async function PATCH(request) {
   const installationScope = normalizeInstallationScope(body.installationScope)
   if (!id) return NextResponse.json({ error: "Choose an opportunity before saving." }, { status: 400 })
 
-  const { data: existing, error: existingError } = await supabaseServer
+  const existingQuery = supabaseServer
     .from("partner_opportunities")
     .select("id, product_release_id, status, partner_order_status, price_valid_until, fulfilment_status")
     .eq("id", id)
     .eq("partner_id", context.membership.partner_id)
-    .eq("membership_id", context.membership.id)
-    .single()
+  const { data: existing, error: existingError } = await scopePartnerOpportunities(existingQuery, context.membership, true).single()
   if (existingError || !existing) return NextResponse.json({ error: "That draft could not be found." }, { status: 404 })
   if (existing.fulfilment_status === "cancelled") return NextResponse.json({ error: "This opportunity was cancelled." }, { status: 409 })
   if (["acknowledge_commercial", "request_clarification", "customer_decision"].includes(action)) {

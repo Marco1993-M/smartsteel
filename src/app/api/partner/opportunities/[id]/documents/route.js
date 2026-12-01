@@ -1,3 +1,4 @@
+import { scopePartnerOpportunities } from "lib/afgriCullinanReferral"
 import { NextResponse } from "next/server"
 import { getPartnerRequestContext } from "lib/partnerRouteAuth"
 import { supabaseServer } from "lib/supabase-server"
@@ -20,7 +21,7 @@ async function findOpportunity(id, context) {
     .select("id, partner_id, membership_id, reference, status")
     .eq("id", id)
     .eq("partner_id", context.membership.partner_id)
-  if (context.membership.role === "salesperson") query = query.eq("membership_id", context.membership.id)
+  query = scopePartnerOpportunities(query, context.membership)
   const { data, error } = await query.maybeSingle()
   if (error) throw error
   return data
