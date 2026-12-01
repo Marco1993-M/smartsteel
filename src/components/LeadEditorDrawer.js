@@ -1,5 +1,6 @@
 "use client"
 
+import { crmWhatsAppNumber } from "../lib/crmWhatsApp.mjs"
 import { poultrySizingFromBrief } from "../lib/poultrySizing.mjs";
 import AtlasShowcaseReview from "./crm/AtlasShowcaseReview"
 import QuoteRevisionGroups from "./crm/QuoteRevisionGroups"
@@ -2050,9 +2051,9 @@ export default function LeadEditorDrawer({
                       <button type="button" aria-label="Create follow-up email" title="Create follow-up email" className={leadToolButton} onClick={() => openEmailComposer()}>
                         <Mail size={17} aria-hidden="true" />
                       </button>
-                      <button type="button" aria-label="Open WhatsApp" title="Open WhatsApp" disabled={!formData.phone?.replace(/\D/g, "")} className={leadToolButton} onClick={() => {
+                      <button type="button" aria-label="Open WhatsApp" title="Open WhatsApp" disabled={!crmWhatsAppNumber(formData.phone)} className={leadToolButton} onClick={() => {
                         addActivity({ type: "whatsapp", description: `Messaged ${formData.name} on WhatsApp` })
-                        window.open(`https://wa.me/${formData.phone.replace(/\D/g, "")}`, "_blank", "noopener,noreferrer")
+                        window.open(`https://wa.me/${crmWhatsAppNumber(formData.phone)}`, "_blank", "noopener,noreferrer")
                       }}><MessageSquare size={17} aria-hidden="true" /></button>
                     </div>
                     {(() => {
@@ -2138,9 +2139,10 @@ export default function LeadEditorDrawer({
         </button>
         <button
           type="button"
+          disabled={!crmWhatsAppNumber(formData.phone)}
           onClick={() => {
             addActivity({ type: "whatsapp", description: `Messaged ${formData.name} on WhatsApp` })
-            window.open(`https://wa.me/${formData.phone?.replace(/\D/g, "")}`, "_blank")
+            window.open(`https://wa.me/${crmWhatsAppNumber(formData.phone)}`, "_blank")
           }}
           className="flex min-w-0 flex-col items-center gap-1.5 rounded-xl bg-slate-100 px-2 py-2.5 text-[11px] font-semibold text-slate-700"
         >

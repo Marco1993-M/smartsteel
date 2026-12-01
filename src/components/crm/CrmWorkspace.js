@@ -1,5 +1,6 @@
 "use client"
 
+import { crmWhatsAppNumber } from "../../lib/crmWhatsApp.mjs"
 import { getOsAuthHeaders } from "../../lib/osClientAuth"
 
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -427,7 +428,7 @@ function TodayWorkColumn({ title, helper, tone, items, emptyText, renderItem, pr
 }
 
 function TodayLeadCard({ lead, onOpen, onSnooze }) {
-  const cleanPhone = lead.phone?.replace(/\D/g, "")
+  const cleanPhone = crmWhatsAppNumber(lead.phone)
   const leadSop = getLeadSop(lead)
   const opportunitySummary = getOpportunitySummary(lead)
 

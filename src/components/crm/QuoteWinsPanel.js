@@ -1,7 +1,7 @@
 'use client'
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { planQuoteAcceptance } from '../../lib/estimateAlternatives.mjs'
+import { planQuoteAcceptance, quoteFamily } from '../../lib/estimateAlternatives.mjs'
 import { getOsAuthHeaders } from '../../lib/osClientAuth'
 const money=value=>`R ${Number(value||0).toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2})}`
 export default function QuoteWinsPanel({leadId,onRecorded,acceptanceRequest}) {
@@ -11,9 +11,16 @@ export default function QuoteWinsPanel({leadId,onRecorded,acceptanceRequest}) {
   if (!data || !acceptanceRequest?.id) return
   const quote=data.estimates.find(q=>q.id===acceptanceRequest.id)
   const plan=planQuoteAcceptance(quote,data.orders||[])
-  setError('');setAdded([]);setReplacements({})
-  if(plan.action==='replace') {setReplacements({[plan.orderId]:quote.id});setSuccess(`V${quote.version_no} selected as the replacement. Confirm with Update won quotes below.`)}
-  else if(plan.action==='add') {setAdded([quote.id]);setSuccess(`V${quote.version_no} selected. Confirm with Update won quotes below.`)}
+  setError('')
+  setSuccess('')
+  if(plan.action==='replace') {
+   setAdded(ids=>ids.filter(id=>id!==quote.id))
+  }
+  if(plan.action==='add') {
+   setReplacements(current=>Object.fromEntries(Object.entries(current).filter(([, id])=>id!==quote.id)))
+  }
+  if(plan.action==='replace') {setReplacements(current=>({...current,[plan.orderId]:quote.id}));setSuccess(`V${quote.version_no} selected as the replacement. Confirm with Update won quotes below.`)}
+  else if(plan.action==='add') {setAdded(ids=>[...ids.filter(id=>quoteFamily(data.estimates.find(item=>item.id===id))!==quoteFamily(quote)),quote.id]);setSuccess(`V${quote.version_no} selected. Confirm with Update won quotes below.`)}
   else if(plan.action==='recorded')setSuccess(`V${quote.version_no} is already recorded as Won.`)
   else if(plan.action==='choose')setSuccess(`Choose which existing order V${quote.version_no} replaces, or select it as additional work below.`)
   else setError('This version cannot be marked won. Choose a current saved quote with a positive value.')
