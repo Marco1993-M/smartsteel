@@ -396,6 +396,9 @@ function getClientFacingLineItemLabel(label) {
 
 export default function WarehouseBuilderClient() {
   const searchParams = useSearchParams()
+  const fromHomeSizePicker = searchParams.get("entry") === "home-size-picker"
+    && ATLAS_WAREHOUSE_WIDTH_OPTIONS.includes(Number(searchParams.get("width")))
+    && ATLAS_WAREHOUSE_LENGTH_OPTIONS.includes(Number(searchParams.get("length")))
   const [hasClickedPage, setHasClickedPage] = useState(false)
   useEffect(() => {
     const acknowledgeCue = () => setHasClickedPage(true)
@@ -547,8 +550,9 @@ export default function WarehouseBuilderClient() {
   useEffect(() => {
     trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.viewed, {
       product: "Atlas W-Series Warehouse",
+      entry_path: fromHomeSizePicker ? "home_size_picker" : "builder_entry",
     }, { configurationId: designReference })
-  }, [designReference])
+  }, [designReference, fromHomeSizePicker])
 
   useEffect(() => {
     if (!showLeadForm) return
@@ -1232,7 +1236,10 @@ export default function WarehouseBuilderClient() {
             <section data-warehouse-controls className="min-w-0 rounded-[2rem] border border-slate-200 bg-white p-5 shadow-sm xl:min-h-[var(--builder-workspace-height)]">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
-                  <h2 className="text-lg font-semibold text-slate-900">Configure your warehouse</h2>
+                  <h2 className="text-lg font-semibold text-slate-900">
+                    {fromHomeSizePicker && isAtlasWarehouse ? `Your ${config.width}m × ${config.length}m warehouse` : "Configure your warehouse"}
+                  </h2>
+                  {fromHomeSizePicker && isAtlasWarehouse && <p className="mt-1 text-xs text-slate-600">See your guide price and refine the height, steel or sheeting below.</p>}
                   <p className="mt-1 text-xs text-slate-500">{deviceSaveStatus || "Set your size and finishes. Add project details when you request a quote."}</p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1271,10 +1278,10 @@ export default function WarehouseBuilderClient() {
               <div className="space-y-4">
                 <div id="size-style" className="scroll-mt-28">
                   <div className="space-y-3">
-                    <div role="group" aria-labelledby="warehouse-width-label" className={isAtlasWarehouse && !hasClickedPage
+                    <div role="group" aria-labelledby="warehouse-width-label" className={isAtlasWarehouse && !fromHomeSizePicker && !hasClickedPage
                       ? "relative rounded-xl bg-white p-2.5 ring-1 ring-blue-200 shadow-[inset_0_0_12px_rgba(0,67,243,0.13)]"
                       : "rounded-xl p-2.5"}>
-                      {isAtlasWarehouse && !hasClickedPage && (
+                      {isAtlasWarehouse && !fromHomeSizePicker && !hasClickedPage && (
                         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full overflow-hidden motion-reduce:hidden">
                           <rect x="1.5" y="1.5" rx="10" pathLength="100" fill="none" stroke="#1649b8" strokeWidth="2"
                             strokeLinecap="round" strokeDasharray="14 86" className="warehouse-width-highlight" />
@@ -1293,7 +1300,7 @@ export default function WarehouseBuilderClient() {
                         }
                       `}</style>
                       <span id="warehouse-width-label" className="text-xs font-semibold text-slate-700">
-                        {isAtlasWarehouse && !hasClickedPage ? "Start by choosing your warehouse width" : "Width"}
+                        {isAtlasWarehouse && !fromHomeSizePicker && !hasClickedPage ? "Start by choosing your warehouse width" : "Width"}
                       </span>
                       <div className="mt-1.5 flex gap-2 ">
                         {widthOptions.map((option) => (
