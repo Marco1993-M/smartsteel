@@ -1,5 +1,6 @@
 "use client"
 
+import { AFGRI_CULLINAN_REFERRAL } from "lib/afgriCullinanReferral"
 import Image from "next/image"
 import BuilderSelect from "../../components/warehouse-builder/BuilderSelect"
 import { Dialog } from "@headlessui/react"
@@ -396,6 +397,8 @@ function getClientFacingLineItemLabel(label) {
 
 export default function WarehouseBuilderClient() {
   const searchParams = useSearchParams()
+  const isCullinanReferral = searchParams.get("referral") === AFGRI_CULLINAN_REFERRAL
+  const referralSubmissionRef = useRef(null)
   const fromHomeSizePicker = searchParams.get("entry") === "home-size-picker"
     && ATLAS_WAREHOUSE_WIDTH_OPTIONS.includes(Number(searchParams.get("width")))
     && ATLAS_WAREHOUSE_LENGTH_OPTIONS.includes(Number(searchParams.get("length")))
@@ -821,7 +824,9 @@ export default function WarehouseBuilderClient() {
         await navigator.clipboard.writeText(shareUrl)
         setSaveStatus("Design link copied")
       } catch {
-        window.history.replaceState({}, "", shareUrl)
+        const savedUrl = new URL(shareUrl, window.location.origin)
+        if (isCullinanReferral) savedUrl.searchParams.set("referral", AFGRI_CULLINAN_REFERRAL)
+        window.history.replaceState({}, "", savedUrl)
         setSaveStatus("Design saved in this link")
       }
     }
@@ -914,115 +919,127 @@ export default function WarehouseBuilderClient() {
     if (pendingWhatsAppWindow) pendingWhatsAppWindow.opener = null
 
     try {
-      const response = await fetch("/api/leads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...Object.fromEntries(Object.entries(leadForm).map(([key,value])=>[key,String(value).trim()])),
-          lead_source: "Warehouse Builder",
-          ...(applyingForShowcase ? { showcaseOffer: { campaignId: ATLAS_SHOWCASE_OFFER.id, termsVersion: ATLAS_SHOWCASE_OFFER.termsVersion, projectUse: showcaseProjectUse, photographyPreference } } : {}),
-          submissionChannel: submissionIntent === "whatsapp" ? "WhatsApp" : "Review request",
+      const enquiry = {
+        ...Object.fromEntries(Object.entries(leadForm).map(([key,value])=>[key,String(value).trim()])),
+        lead_source: "Warehouse Builder",
+        ...(applyingForShowcase ? { showcaseOffer: { campaignId: ATLAS_SHOWCASE_OFFER.id, termsVersion: ATLAS_SHOWCASE_OFFER.termsVersion, projectUse: showcaseProjectUse, photographyPreference } } : {}),
+        submissionChannel: submissionIntent === "whatsapp" ? "WhatsApp" : "Review request",
+        productType: config.productType,
+        systemLabel,
+        userNotes: config.notes,
+        intendedUse: config.intendedUse,
+        projectStage: config.projectStage,
+        targetTimeline: config.targetTimeline,
+        province: config.province,
+        location: config.location,
+        scope: "supply_only",
+        scopeLabel: "Supply only",
+        installationInterest: config.installationInterest,
+        enclosureType: isAtlasWarehouse ? null : config.enclosureType,
+        enclosureLabel: isAtlasWarehouse ? null : enclosureLabel,
+        roofType: config.roofType,
+        roofTypeLabel,
+        cladding: config.gableMode === "structure_only" ? "None" : config.sheetingProfile,
+        sheetingProfile: config.gableMode === "structure_only" ? null : config.sheetingProfile,
+        sheetingFinish: config.gableMode === "structure_only" ? null : config.sheetingFinish,
+        rollerDoorCount: isAtlasWarehouse ? 0 : config.rollerDoorCount,
+        garageDoorOpeningType: isAtlasWarehouse ? null : config.garageDoorOpeningType,
+        garageDoorOpeningTypeLabel: isAtlasWarehouse ? null : garageDoorOpeningTypeLabel,
+        pedestrianDoorCount: isAtlasWarehouse ? 0 : config.pedestrianDoorCount,
+        rollerDoorFace: isAtlasWarehouse ? null : config.rollerDoorFace,
+        pedestrianDoorFace: isAtlasWarehouse ? null : config.pedestrianDoorFace,
+        sheetingColor: config.gableMode === "structure_only" ? null : config.sheetingFinish === "chromadek" ? config.sheetingColor : "galvanised",
+        sheetingColorLabel: config.gableMode === "structure_only" ? "Not selected" : config.sheetingFinish === "chromadek" ? sheetingColor.label : "Galvanised",
+        steelFinish: isAtlasWarehouse ? config.steelFinish : null,
+        gableMode: isAtlasWarehouse ? config.gableMode : null,
+        gableModeLabel: isAtlasWarehouse ? gableModeLabel : null,
+        deliveryRequired: config.deliveryRequired,
+        deliveryDistance: config.deliveryRequired ? config.deliveryDistance : 0,
+        estimateRequest: estimate.summary.estimateRequest,
+        estimatedTotal: budgetValue,
+        priceLabel: formatCurrency(budgetValue),
+        designReference,
+        atlasSku: isAtlasWarehouse ? estimate.meta.sku : null,
+        atlasFamilyCode: isAtlasWarehouse ? estimate.meta.productCode : null,
+        configurationUrl: buildShareableBuilderUrl(shareableConfiguration),
+        summaryNote: estimate.summary.layoutNote,
+        configuration: {
           productType: config.productType,
-          systemLabel,
-          userNotes: config.notes,
-          intendedUse: config.intendedUse,
-          projectStage: config.projectStage,
-          targetTimeline: config.targetTimeline,
-          province: config.province,
-          location: config.location,
-          scope: "supply_only",
-          scopeLabel: "Supply only",
-          installationInterest: config.installationInterest,
-          enclosureType: isAtlasWarehouse ? null : config.enclosureType,
-          enclosureLabel: isAtlasWarehouse ? null : enclosureLabel,
+          sku: isAtlasWarehouse ? estimate.meta.sku : null,
+          familyCode: isAtlasWarehouse ? estimate.meta.productCode : null,
+          width: config.width,
+          length: config.length,
+          wallHeight: config.wallHeight,
           roofType: config.roofType,
-          roofTypeLabel,
+          roofPitch: config.roofPitch,
           cladding: config.gableMode === "structure_only" ? "None" : config.sheetingProfile,
           sheetingProfile: config.gableMode === "structure_only" ? null : config.sheetingProfile,
           sheetingFinish: config.gableMode === "structure_only" ? null : config.sheetingFinish,
+          scope: "supply_only",
+          installationInterest: config.installationInterest,
+          enclosureType: config.enclosureType,
+          rollerDoorCount: config.rollerDoorCount,
+          garageDoorOpeningType: config.garageDoorOpeningType,
+          pedestrianDoorCount: config.pedestrianDoorCount,
+          rollerDoorFace: config.rollerDoorFace,
+          pedestrianDoorFace: config.pedestrianDoorFace,
+          sheetingColor: config.gableMode === "structure_only" ? null : config.sheetingFinish === "chromadek" ? config.sheetingColor : "galvanised",
+          sheetingColorLabel: config.gableMode === "structure_only" ? "Not selected" : config.sheetingFinish === "chromadek" ? sheetingColor.label : "Galvanised",
+          steelFinish: config.steelFinish,
+          gableMode: config.gableMode,
+          deliveryRequired: config.deliveryRequired,
+          deliveryDistance: config.deliveryRequired ? config.deliveryDistance : 0,
+          province: config.province,
+          location: config.location,
+          intendedUse: config.intendedUse,
+          projectStage: config.projectStage,
+          targetTimeline: config.targetTimeline,
+          notes: config.notes,
+        },
+        summary: {
+          systemLabel,
+          sku: isAtlasWarehouse ? estimate.meta.sku : null,
+          familyCode: isAtlasWarehouse ? estimate.meta.productCode : null,
+          scopeLabel: "Supply only",
+          installationInterest: config.installationInterest,
+          deliveryRequired: config.deliveryRequired,
+          deliveryDistance: config.deliveryRequired ? config.deliveryDistance : 0,
+          enclosureLabel: isAtlasWarehouse ? null : enclosureLabel,
+          roofTypeLabel,
+          priceLabel: formatCurrency(budgetValue),
+          estimateRequest: estimate.summary.estimateRequest,
+          layoutNote: estimate.summary.layoutNote,
+          dimensionsLabel: `${config.width}m x ${config.length}m x ${config.wallHeight}m`,
           rollerDoorCount: isAtlasWarehouse ? 0 : config.rollerDoorCount,
           garageDoorOpeningType: isAtlasWarehouse ? null : config.garageDoorOpeningType,
           garageDoorOpeningTypeLabel: isAtlasWarehouse ? null : garageDoorOpeningTypeLabel,
           pedestrianDoorCount: isAtlasWarehouse ? 0 : config.pedestrianDoorCount,
           rollerDoorFace: isAtlasWarehouse ? null : config.rollerDoorFace,
           pedestrianDoorFace: isAtlasWarehouse ? null : config.pedestrianDoorFace,
+          sheetingProfile: config.gableMode === "structure_only" ? null : config.sheetingProfile,
+          sheetingFinish: config.gableMode === "structure_only" ? null : config.sheetingFinish,
           sheetingColor: config.gableMode === "structure_only" ? null : config.sheetingFinish === "chromadek" ? config.sheetingColor : "galvanised",
           sheetingColorLabel: config.gableMode === "structure_only" ? "Not selected" : config.sheetingFinish === "chromadek" ? sheetingColor.label : "Galvanised",
           steelFinish: isAtlasWarehouse ? config.steelFinish : null,
           gableMode: isAtlasWarehouse ? config.gableMode : null,
           gableModeLabel: isAtlasWarehouse ? gableModeLabel : null,
-          deliveryRequired: config.deliveryRequired,
-          deliveryDistance: config.deliveryRequired ? config.deliveryDistance : 0,
-          estimateRequest: estimate.summary.estimateRequest,
-          estimatedTotal: budgetValue,
-          priceLabel: formatCurrency(budgetValue),
-          designReference,
-          atlasSku: isAtlasWarehouse ? estimate.meta.sku : null,
-          atlasFamilyCode: isAtlasWarehouse ? estimate.meta.productCode : null,
-          configurationUrl: buildShareableBuilderUrl(shareableConfiguration),
-          summaryNote: estimate.summary.layoutNote,
-          configuration: {
-            productType: config.productType,
-            sku: isAtlasWarehouse ? estimate.meta.sku : null,
-            familyCode: isAtlasWarehouse ? estimate.meta.productCode : null,
-            width: config.width,
-            length: config.length,
-            wallHeight: config.wallHeight,
-            roofType: config.roofType,
-            roofPitch: config.roofPitch,
-            cladding: config.gableMode === "structure_only" ? "None" : config.sheetingProfile,
-            sheetingProfile: config.gableMode === "structure_only" ? null : config.sheetingProfile,
-            sheetingFinish: config.gableMode === "structure_only" ? null : config.sheetingFinish,
-            scope: "supply_only",
-            installationInterest: config.installationInterest,
-            enclosureType: config.enclosureType,
-            rollerDoorCount: config.rollerDoorCount,
-            garageDoorOpeningType: config.garageDoorOpeningType,
-            pedestrianDoorCount: config.pedestrianDoorCount,
-            rollerDoorFace: config.rollerDoorFace,
-            pedestrianDoorFace: config.pedestrianDoorFace,
-            sheetingColor: config.gableMode === "structure_only" ? null : config.sheetingFinish === "chromadek" ? config.sheetingColor : "galvanised",
-            sheetingColorLabel: config.gableMode === "structure_only" ? "Not selected" : config.sheetingFinish === "chromadek" ? sheetingColor.label : "Galvanised",
-            steelFinish: config.steelFinish,
-            gableMode: config.gableMode,
-            deliveryRequired: config.deliveryRequired,
-            deliveryDistance: config.deliveryRequired ? config.deliveryDistance : 0,
-            province: config.province,
-            location: config.location,
-            intendedUse: config.intendedUse,
-            projectStage: config.projectStage,
-            targetTimeline: config.targetTimeline,
-            notes: config.notes,
-          },
-          summary: {
-            systemLabel,
-            sku: isAtlasWarehouse ? estimate.meta.sku : null,
-            familyCode: isAtlasWarehouse ? estimate.meta.productCode : null,
-            scopeLabel: "Supply only",
-            installationInterest: config.installationInterest,
-            deliveryRequired: config.deliveryRequired,
-            deliveryDistance: config.deliveryRequired ? config.deliveryDistance : 0,
-            enclosureLabel: isAtlasWarehouse ? null : enclosureLabel,
-            roofTypeLabel,
-            priceLabel: formatCurrency(budgetValue),
-            estimateRequest: estimate.summary.estimateRequest,
-            layoutNote: estimate.summary.layoutNote,
-            dimensionsLabel: `${config.width}m x ${config.length}m x ${config.wallHeight}m`,
-            rollerDoorCount: isAtlasWarehouse ? 0 : config.rollerDoorCount,
-            garageDoorOpeningType: isAtlasWarehouse ? null : config.garageDoorOpeningType,
-            garageDoorOpeningTypeLabel: isAtlasWarehouse ? null : garageDoorOpeningTypeLabel,
-            pedestrianDoorCount: isAtlasWarehouse ? 0 : config.pedestrianDoorCount,
-            rollerDoorFace: isAtlasWarehouse ? null : config.rollerDoorFace,
-            pedestrianDoorFace: isAtlasWarehouse ? null : config.pedestrianDoorFace,
-            sheetingProfile: config.gableMode === "structure_only" ? null : config.sheetingProfile,
-            sheetingFinish: config.gableMode === "structure_only" ? null : config.sheetingFinish,
-            sheetingColor: config.gableMode === "structure_only" ? null : config.sheetingFinish === "chromadek" ? config.sheetingColor : "galvanised",
-            sheetingColorLabel: config.gableMode === "structure_only" ? "Not selected" : config.sheetingFinish === "chromadek" ? sheetingColor.label : "Galvanised",
-            steelFinish: isAtlasWarehouse ? config.steelFinish : null,
-            gableMode: isAtlasWarehouse ? config.gableMode : null,
-            gableModeLabel: isAtlasWarehouse ? gableModeLabel : null,
-          },
-        }),
+        },
+      }
+      let requestBody = JSON.stringify(enquiry)
+      if (isCullinanReferral) {
+        if (referralSubmissionRef.current?.body !== requestBody) {
+          referralSubmissionRef.current = { body: requestBody, id: crypto.randomUUID() }
+        }
+        requestBody = JSON.stringify({
+          ...enquiry,
+          referral: AFGRI_CULLINAN_REFERRAL,
+          submissionId: referralSubmissionRef.current.id,
+        })
+      }
+      const response = await fetch(isCullinanReferral ? "/api/partner/referrals" : "/api/leads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: requestBody,
       })
 
       const payload = await response.json()
@@ -1030,6 +1047,7 @@ export default function WarehouseBuilderClient() {
         throw new Error(payload?.error || "Could not send your design.")
       }
 
+      referralSubmissionRef.current = null
       setSubmissionResult(payload)
       setSubmitted(true)
       setLeadForm({ name: "", lastName: "", email: "", phone: "" })
@@ -1206,7 +1224,7 @@ export default function WarehouseBuilderClient() {
             <p className="text-lg font-bold tabular-nums text-[#001d2e]">{formatCurrency(budgetValue)}</p>
           </div>
           <div className="hidden shrink-0 items-center gap-2 xl:flex">
-            {offerAvailable && isAtlasWarehouse && <AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} />}
+            {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} />}
             <button type="button" onClick={handleSaveDesign} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
               {saveStatus || "Share design link"}
             </button>
@@ -1225,7 +1243,7 @@ export default function WarehouseBuilderClient() {
           </div>
         </header>
 
-        {offerAvailable && isAtlasWarehouse && <div className="mt-3 flex justify-end xl:hidden"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
+        {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <div className="mt-3 flex justify-end xl:hidden"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
 
         <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[440px_minmax(0,1.4fr)] xl:items-start">
           <div className="relative order-2 min-w-0 xl:order-1">
@@ -1798,7 +1816,7 @@ export default function WarehouseBuilderClient() {
                   <p className={`mt-2 text-4xl font-semibold tracking-tight transition sm:text-5xl ${budgetPulse ? "scale-[1.015]" : "scale-100"}`}>{formatCurrency(budgetValue)}</p>
                   {budgetDelta !== 0 ? <p aria-live="polite" className={`mt-2 text-xs ${priceChangeTone}`}>{priceChangeLabel}</p> : null}
                   <p className="mt-3 text-sm leading-6 text-slate-600">Supply estimate for these selections. Final scope and price confirmed in your quote.</p>
-                  {offerAvailable && isAtlasWarehouse && <div className="mt-4"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
+                  {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <div className="mt-4"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
                 </div>
               <div className="mt-5 grid gap-3">
                 <button
@@ -1819,7 +1837,7 @@ export default function WarehouseBuilderClient() {
               </div>
               <p className="mt-3 text-center text-xs leading-5 text-slate-600">Not sure about a detail? Send your design and we’ll help you refine it.</p>
               <div className="mt-2 flex flex-wrap justify-center gap-x-6 gap-y-1">
-                <button type="button" onClick={handleWhatsAppDesign} className="inline-flex min-h-11 items-center justify-center text-xs font-medium text-slate-600 underline-offset-4 hover:text-[#0043f3] hover:underline">Continue via WhatsApp</button>
+                {!isCullinanReferral && <button type="button" onClick={handleWhatsAppDesign} className="inline-flex min-h-11 items-center justify-center text-xs font-medium text-slate-600 underline-offset-4 hover:text-[#0043f3] hover:underline">Continue via WhatsApp</button>}
                 <button
                   type="button"
                   onClick={handleSaveDesign}
@@ -1866,7 +1884,7 @@ export default function WarehouseBuilderClient() {
           </aside>
         </div>
       </div>
-      {offerAvailable && isAtlasWarehouse && <AtlasShowcaseOffer supplyTotal={estimate.pricing.estimatedTotal ?? estimate.pricing.baseTotal} scopeLabel={`${config.width}m × ${config.length}m × ${config.wallHeight}m · ${gableModeLabel}`} includesSheeting={atlasSheetingCoverage > 0} open={showShowcaseOffer} onClose={() => setShowShowcaseOffer(false)} onAssess={() => { setShowShowcaseOffer(false); setSubmitted(false); setSubmissionResult(null); setApplyingForShowcase(true); setShowcaseProjectUse(current => current || config.intendedUse || ""); setSubmissionIntent("review"); setShowLeadForm(true); setSubmitError("") }} />}
+      {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <AtlasShowcaseOffer supplyTotal={estimate.pricing.estimatedTotal ?? estimate.pricing.baseTotal} scopeLabel={`${config.width}m × ${config.length}m × ${config.wallHeight}m · ${gableModeLabel}`} includesSheeting={atlasSheetingCoverage > 0} open={showShowcaseOffer} onClose={() => setShowShowcaseOffer(false)} onAssess={() => { setShowShowcaseOffer(false); setSubmitted(false); setSubmissionResult(null); setApplyingForShowcase(true); setShowcaseProjectUse(current => current || config.intendedUse || ""); setSubmissionIntent("review"); setShowLeadForm(true); setSubmitError("") }} />}
       {showLeadForm ? (
        <Dialog open={showLeadForm} initialFocus={reviewFirstFieldRef} onClose={() => { if (!submitting) { setShowLeadForm(false); setApplyingForShowcase(false) } }} className="relative z-[80]" aria-labelledby="warehouse-review-title">
         <div className="fixed inset-0 flex items-end justify-center p-0 sm:items-center sm:p-6">
