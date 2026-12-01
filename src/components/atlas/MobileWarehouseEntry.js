@@ -5,7 +5,7 @@ import { ATLAS_LENGTH_OPTIONS } from '../../lib/atlasConfiguration'
 import { ATLAS_WAREHOUSE_WIDTH_OPTIONS } from '../../lib/estimates/atlasWarehouseOptions'
 
 export default function MobileWarehouseEntry({ selectedWidth, selectedLength, selectedHeight, setSelectedWidth, setSelectedLength }) {
-  const builderUrl = `/warehouse-builder?${new URLSearchParams({ productType: 'Atlas Warehouse', width: selectedWidth, length: selectedLength, height: selectedHeight })}`
+  const builderUrl = `/warehouse-builder?${new URLSearchParams({ productType: 'Atlas Warehouse', entry: 'home-size-picker', width: selectedWidth, length: selectedLength, height: selectedHeight })}`
   return <div className="sm:hidden">
         <div className="rounded-2xl border border-[#dce6ed] bg-[#f5f8fb] p-4 sm:p-6">
           <h2 className="text-base font-bold tracking-tight">Choose your starting size</h2>

@@ -118,6 +118,30 @@ function BuilderFunnel({ data }) {
           return <tr key={builder.key} className="hover:bg-slate-50"><th scope="row" className="py-4 pr-3 font-semibold text-slate-900">{builder.label}</th><td className="px-3 tabular-nums">{builder.journeys}</td><td className="px-3 tabular-nums">{stage.configuration_started || 0}</td><td className="px-3 tabular-nums">{stage.pricing_displayed || 0}</td><td className="px-3 tabular-nums">{stage.lead_form_viewed || 0}</td><td className="px-3 font-semibold tabular-nums">{stage.lead_submit_succeeded || 0}</td><td className="px-3"><span className="rounded-md bg-sky-50 px-2 py-1 font-semibold text-sky-800">{percent(builder.conversionRate)}</span></td><td className={`px-3 font-semibold tabular-nums ${builder.submissionFailures ? 'text-rose-700' : 'text-slate-500'}`}>{builder.submissionFailures}</td></tr>
         })}</tbody></table></div>
       </section>
+      {!!data.warehouseEntries?.length && <section className={panel}>
+        <Heading eyebrow="Atlas warehouse" title="How visitors enter the builder" detail="Homepage size-picker journeys arrive with dimensions already selected. Older views without an entry tag are shown separately." />
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] text-left text-sm">
+            <thead className="border-b border-slate-200 text-xs text-slate-600">
+              <tr>{['Entry path', 'Views', 'Configuration started', 'Quote form reached', 'Leads'].map(label =>
+                <th key={label} scope="col" className="px-3 py-2 first:pl-0">{label}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {data.warehouseEntries.map(entry => {
+                const stages = Object.fromEntries(entry.stages.map(stage => [stage.key, stage]))
+                return <tr key={entry.key}>
+                  <th scope="row" className="py-3 pr-3 font-semibold">{entry.label}</th>
+                  <td className="px-3 tabular-nums">{formatNumber(entry.journeys)}</td>
+                  {['configuration_started', 'lead_form_viewed', 'lead_submit_succeeded'].map(key =>
+                    <td key={key} className="px-3 tabular-nums">
+                      {formatNumber(stages[key]?.value)} <span className="text-slate-500">({entry.journeys ? percent(stages[key]?.rate) : '—'})</span>
+                    </td>)}
+                </tr>
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>}
       <BuilderDeviceBreakdown builders={data.builders} />
     </>}
   </div>
@@ -268,6 +292,10 @@ function exportPerformance(data, tab) {
       const columns = ['Views', 'Configuration started', 'View to start (%)', 'Pricing displayed',
         'Form reached', 'View to form (%)', 'Leads', 'View to lead (%)', 'Submission failures']
       section('Builder comparison', ['Builder', ...columns], funnel.builders.map(builder => [builder.label, ...counts(builder)]))
+      if (funnel.warehouseEntries?.length) {
+        section('Warehouse entry paths', ['Entry path', ...columns], funnel.warehouseEntries.map(entry => [entry.label, ...counts(entry)]))
+        rows.push(['Entry path note', 'Untagged journeys include views recorded before entry-path tracking.'])
+      }
       section('Device breakdown', ['Builder', 'Device', ...columns, 'Form started', 'Blocked journeys', 'Submitted journeys'],
         funnel.builders.flatMap(builder => (builder.devices || []).map(device => [
           builder.label, device.device, ...counts(device),

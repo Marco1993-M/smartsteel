@@ -11,7 +11,7 @@ import { ATLAS_WAREHOUSE_WIDTH_OPTIONS } from '../../lib/estimates/atlasWarehous
 export default function WarehouseHomeHero() {
   const [width, setWidth] = useState(8)
   const [length, setLength] = useState(20)
-  const href = `/warehouse-builder?${new URLSearchParams({productType:'Atlas Warehouse',width,length,height:width >= 10 ? 4.5 : 3})}`
+  const href = `/warehouse-builder?${new URLSearchParams({productType:'Atlas Warehouse',entry:'home-size-picker',width,length,height:width >= 10 ? 4.5 : 3})}`
   return (
     <section className="text-[#001d2e] bg-gradient-to-b from-white to-[#edf4f8] px-5 pb-7 pt-24 sm:px-8 sm:pb-12 sm:pt-28 lg:pb-16 lg:pt-30">
       <div className="mx-auto grid max-w-7xl gap-4 sm:gap-7 lg:grid-cols-[1.12fr_0.88fr] lg:items-center lg:gap-16">
