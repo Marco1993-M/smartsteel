@@ -228,20 +228,114 @@ function MarketingSourceCard({ connection, metrics, type, schemaReady, syncingSo
 }
 
 
-function exportPerformance(data) {
-  const rows = [['Period', data.period.label], ['Comparison', data.period.comparisonLabel], ['Comparison details', data.period.comparisonDetail], ['Basis', 'Leads created in period; current outcomes; won value excl. VAT'], ['Type', 'Name', 'Leads', 'Quoted', 'Won', 'Win rate (%)', 'Won value (ZAR)']]
-  for (const [type, records] of [['Product', data.insights.products], ['Source', data.insights.sources]]) {
-    records.forEach((row) => rows.push([type, row.label, row.leads, row.quoted, row.won, row.winRate, row.wonValue]))
+function exportPerformance(data, tab) {
+  const { period, insights, metrics } = data
+  const rows = [
+    ['Report', TABS.find(item => item.key === tab)?.label],
+    ['Period', period.label],
+    ['As of', period.asOf],
+    ['Comparison', period.comparisonLabel],
+    ['Comparison details', period.comparisonDetail],
+    ...(data.warnings || []).map(warning => ['Data warning', warning]),
+  ]
+  const section = (title, headings, records) => rows.push([], [title], headings, ...records)
+  const summary = (title, entries) => section(title, ['Metric', 'Value'], entries)
+  const performance = (title, records) => section(title, ['Name', 'Leads', 'Quoted', 'Won', 'Win rate (%)', 'Won value excl. VAT (ZAR)'],
+    records.map(row => [row.label, row.leads, row.quoted, row.won, row.winRate, row.wonValue]))
+
+  if (tab === 'builders') {
+    const funnel = data.builderFunnels
+    if (!funnel?.available) {
+      rows.push(['Status', 'Builder journey data unavailable'])
+    } else {
+      summary('Builder funnel summary', [
+        ['Unique builder journeys', funnel.journeys], ['View to lead (%)', funnel.conversionRate],
+        ['WhatsApp handoffs', funnel.whatsappHandoffs], ['Submission failures', funnel.submissionFailures],
+      ])
+      section('Journey stages', ['Stage', 'Journeys', 'Share of views (%)', 'Ratio to prior stage (%)'],
+        funnel.stages.map((stage, index) => {
+          const prior = funnel.stages[index - 1]?.value
+          return [stage.label, stage.value, stage.rate, prior ? Math.round(stage.value / prior * 1000) / 10 : null]
+        }))
+
+      const counts = record => {
+        const stages = Object.fromEntries(record.stages.map(stage => [stage.key, stage]))
+        const started = stages.configuration_started
+        const form = stages.lead_form_viewed
+        return [record.journeys, started?.value, started?.rate, stages.pricing_displayed?.value,
+          form?.value, form?.rate, stages.lead_submit_succeeded?.value, record.conversionRate, record.submissionFailures]
+      }
+      const columns = ['Views', 'Configuration started', 'View to start (%)', 'Pricing displayed',
+        'Form reached', 'View to form (%)', 'Leads', 'View to lead (%)', 'Submission failures']
+      section('Builder comparison', ['Builder', ...columns], funnel.builders.map(builder => [builder.label, ...counts(builder)]))
+      section('Device breakdown', ['Builder', 'Device', ...columns, 'Form started', 'Blocked journeys', 'Submitted journeys'],
+        funnel.builders.flatMap(builder => (builder.devices || []).map(device => [
+          builder.label, device.device, ...counts(device),
+          ...(builder.key === 'warehouse' ? [device.formStarts, device.blockedJourneys, device.submittedJourneys] : []),
+        ])))
+      section('Warehouse validation details', ['Device', 'Field', 'Journeys'],
+        (funnel.builders.find(builder => builder.key === 'warehouse')?.devices || []).flatMap(device =>
+          (device.blockers || []).map(blocker => [device.device, blocker.field, blocker.journeys])))
+      rows.push(['Tracking note', 'Form starts and validation are counted from the tracking update onward. A journey can flag more than one field.'])
+    }
+  } else if (tab === 'pipeline' || tab === 'overview') {
+    summary('Pipeline and quotes', [
+      ['Live open opportunities (all dates)', insights.pipeline.count],
+      ['Live pipeline value excl. VAT (ZAR)', insights.pipeline.value],
+      ['Open quoted value excl. VAT (ZAR)', insights.estimatesAvailable ? insights.pipeline.quotedValue : null],
+      ['Enquiries created in period', metrics.leadCount], ['Currently won in cohort', metrics.wonCount],
+      ['Cohort won value excl. VAT (ZAR)', metrics.wonValue],
+      ['Median hours to first quote', insights.estimatesAvailable ? insights.quotes.medianHours : null],
+      ['Awaiting first quote', insights.estimatesAvailable ? insights.pipeline.awaitingQuote : null],
+      ['Quote sends in period', insights.estimatesAvailable ? metrics.sentCount : null],
+    ])
+    section('Open quote ageing (all dates)', ['Age', 'Quotes', 'Value excl. VAT (ZAR)'],
+      insights.estimatesAvailable ? insights.pipeline.ageBuckets.map(bucket => [bucket.label, bucket.count, bucket.value]) : [])
+    if (tab === 'overview') {
+      performance('Product performance', insights.products)
+      performance('Source performance', insights.sources)
+    }
+  } else if (tab === 'clients') {
+    const { feedback } = insights
+    const decline = data.declineFeedback
+    summary('Client feedback', [
+      ['Follow-up response rate (%)', feedback.rateAvailable ? feedback.responseRate : null],
+      ['Quote sequences with replies', feedback.available ? feedback.total : null],
+      ['Not proceeding', decline?.available ? decline.total : null],
+      ['Supplied a decline reason', decline?.available ? decline.withReason : null],
+      ['Leads without a source', data.attention.missingSource],
+      ['Leads without a product', data.attention.missingProduct],
+    ])
+    section('Confirmed responses', ['Response', 'Count'], feedback.available ? feedback.choices.map(choice => [choice.label, choice.count]) : [])
+    section('Decline reasons', ['Reason', 'Count', 'Share (%)'], decline?.available ? decline.reasons.map(reason => [reason.label, reason.value, reason.percentage]) : [])
+    performance('Product performance', insights.products)
+  } else if (tab === 'marketing') {
+    performance('Source performance', insights.sources)
+    const efficiency = data.commercialEfficiency
+    summary('Commercial efficiency', [
+      ['Basis', efficiency.basis], ['Cost coverage', efficiency.costCoverage],
+      ['LTV:CAC', efficiency.ready ? efficiency.ltvCacRatio : null],
+      ['Estimated contribution LTV (ZAR)', efficiency.contributionLtv], ['Blended CAC (ZAR)', efficiency.cac],
+    ])
+    const { searchConsole, googleAds } = data.marketing
+    summary('Google Search Console', [
+      ['Impressions', searchConsole?.impressions], ['Clicks', searchConsole?.clicks],
+      ['Average position', searchConsole?.averagePosition], ['Click-through rate (%)', searchConsole?.ctr],
+    ])
+    summary('Google Ads', [
+      ['Spend (ZAR)', googleAds?.cost], ['Conversions', googleAds?.conversions],
+      ['Cost per conversion (ZAR)', googleAds?.costPerConversion], ['ROAS', googleAds?.roas],
+    ])
   }
   const csv = rows.map((row) => row.map((value) => {
     let text = String(value ?? '')
-    if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`
+    if (typeof value === 'string' && /^[\s]*[=+\-@]/.test(text)) text = `'${text}`
     return `"${text.replaceAll('"', '""')}"`
   }).join(',')).join('\r\n')
   const url = URL.createObjectURL(new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8;' }))
   const anchor = document.createElement('a')
   anchor.href = url
-  anchor.download = `smart-steel-performance-${data.period.kind === 'range' ? `${data.period.from}_${data.period.to}` : data.period.month}.csv`
+  anchor.download = `smart-steel-analytics-${tab}-${data.period.kind === 'range' ? `${data.period.from}_${data.period.to}` : data.period.month}.csv`
   anchor.click()
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
@@ -317,8 +411,9 @@ export default function AnalyticsWorkspace() {
           <RefreshCw size={15} aria-hidden="true" className={loading ? "animate-spin" : ""} />
         </button>
         <button type="button" className="grid size-10 place-items-center rounded-lg bg-[#001d2e] text-white transition hover:bg-[#0043f3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0043f3] disabled:opacity-50"
-          disabled={loading || Boolean(error) || !insights} onClick={() => exportPerformance(data)}
-          aria-label="Export performance" title="Export performance">
+          disabled={loading || Boolean(error) || !insights} onClick={() => exportPerformance(data, tab)}
+          aria-label={`Download ${TABS.find(item => item.key === tab)?.label} CSV`}
+          title={`Download ${TABS.find(item => item.key === tab)?.label} CSV`}>
           <ArrowDownToLine size={16} aria-hidden="true" />
         </button>
       </div>
