@@ -359,13 +359,13 @@ function buildInitialState(lead, estimate) {
         ? latestInput.installationRequested
         : typeof builderConfiguration.installationInterest === "boolean"
           ? builderConfiguration.installationInterest
-          : /Installation support requested:\s*Yes/i.test(String(lead?.notes || "")),
+          : /Installation (?:support )?requested:\s*Yes\b/i.test(String(lead?.notes || "")),
     deliveryRequested:
       typeof latestInput.deliveryRequested === "boolean"
         ? latestInput.deliveryRequested
         : typeof builderConfiguration.deliveryRequired === "boolean"
           ? builderConfiguration.deliveryRequired
-          : /Delivery support requested:\s*Yes/i.test(String(lead?.notes || "")),
+          : /Delivery (?:support )?requested:\s*Yes\b/i.test(String(lead?.notes || "")),
     deliveryDistance: Number(latestInput.deliveryDistance || builderConfiguration.deliveryDistance || lead?.delivery_distance || getLeadDeliveryDistance(lead) || 0),
     transportTrips: Math.max(0, Number(latestInput.transportTrips || 0)),
     includeStructureLabour:
@@ -651,7 +651,11 @@ function buildEstimateDraft({
           : preview.meta?.pricingRevision ?? preview.meta?.pricingRelease ?? null,
       useCustomSize: formState.useCustomSize,
       productType: formState.productType,
-      ...(formState.productType === "Solar carport" ? { solarCarportSpec: formState.solarCarportSpec } : {}),
+      ...(formState.productType === "Solar carport" ? {
+        solarCarportSpec: formState.solarCarportSpec,
+        installationRequested: formState.installationRequested,
+        deliveryRequested: formState.deliveryRequested,
+      } : {}),
       productTypeLabel: formState.productTypeLabel?.trim() || formState.productType,
       preparedFor: formState.preparedFor?.trim() || getDefaultPreparedFor(lead),
       discountPercent: Math.min(100, Math.max(0, Number(formState.discountPercent) || 0)),
@@ -715,6 +719,11 @@ export default function EstimateDrawer({
   const isTrussEstimate = isTrussEstimateProduct(formState.productType)
   const isCustomProject = formState.productType === CUSTOM_ENGINEERED_PROJECT_TYPE
   const isASpec = isSolarCarportEstimate && formState.solarCarportSpec === "A"
+  const solarServiceCodePrefix = isASpec ? "SC-A" : "SC"
+  const installationServiceCode = isSolarCarportEstimate ? `${solarServiceCodePrefix}-INSTALL` : "atlas-installation"
+  const deliveryServiceCode = isSolarCarportEstimate ? `${solarServiceCodePrefix}-DELIVERY` : "atlas-delivery"
+  const serviceProductLabel = isSolarCarportEstimate ? "Solar carport" : "Warehouse"
+  const hasRequestedServices = formState.installationRequested || formState.deliveryRequested
   const solarPricing = useSolarCarportEstimate({
     productType: isSolarCarportEstimate ? "Solar carport" : null,
     solarCarportSpec: formState.solarCarportSpec,
@@ -984,7 +993,7 @@ export default function EstimateDrawer({
       scrollToEstimateSection("estimate-pricing")
       return
     }
-    addManualItem({ code, label, overrideReason: "Requested in Warehouse Builder submission" })
+    addManualItem({ code, label, overrideReason: isSolarCarportEstimate ? "Requested in Solar Carport Estimator submission" : "Requested in Warehouse Builder submission" })
     window.setTimeout(() => scrollToEstimateSection("estimate-pricing"), 0)
   }
 
@@ -1776,20 +1785,20 @@ export default function EstimateDrawer({
                     </div>
                   ) : null}
 
-                  {isAtlasWarehouseEstimateProduct(formState.productType) ? (
-                    <div className={`rounded-xl border px-4 py-3 text-sm ${formState.installationRequested || formState.deliveryRequested ? "border-amber-300 bg-amber-50 text-amber-950" : "border-slate-200 bg-slate-50 text-slate-700"}`}>
-                      {formState.installationRequested || formState.deliveryRequested ? (
+                  {isAtlasWarehouseEstimateProduct(formState.productType) || (isSolarCarportEstimate && hasRequestedServices) ? (
+                    <div className={`rounded-xl border px-4 py-3 text-sm ${hasRequestedServices ? "border-amber-300 bg-amber-50 text-amber-950" : "border-slate-200 bg-slate-50 text-slate-700"}`}>
+                      {hasRequestedServices ? (
                         <>
-                          <p className="font-semibold">Client requested additional services in the Warehouse Builder</p>
+                          <p className="font-semibold">Client requested additional services in the {isSolarCarportEstimate ? "Solar Carport Estimator" : "Warehouse Builder"}</p>
                           <div className="mt-3 flex flex-wrap gap-2">
                             {formState.installationRequested ? (
-                              <button type="button" onClick={() => addRequestedServiceItem("atlas-installation", "Warehouse installation")} className="rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:border-amber-500">
-                                {editableLineItems.some((item) => item.code === "atlas-installation") ? "Installation added" : "+ Add installation line item"}
+                              <button type="button" onClick={() => addRequestedServiceItem(installationServiceCode, `${serviceProductLabel} installation`)} className="rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:border-amber-500">
+                                {editableLineItems.some((item) => item.code === installationServiceCode) ? "Installation added" : "+ Add installation line item"}
                               </button>
                             ) : null}
                             {formState.deliveryRequested ? (
-                              <button type="button" onClick={() => addRequestedServiceItem("atlas-delivery", "Warehouse delivery")} className="rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:border-amber-500">
-                                {editableLineItems.some((item) => item.code === "atlas-delivery") ? "Delivery added" : "+ Add delivery line item"}
+                              <button type="button" onClick={() => addRequestedServiceItem(deliveryServiceCode, `${serviceProductLabel} delivery`)} className="rounded-full border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 transition hover:border-amber-500">
+                                {editableLineItems.some((item) => item.code === deliveryServiceCode) ? "Delivery added" : "+ Add delivery line item"}
                               </button>
                             ) : null}
                           </div>
@@ -1797,7 +1806,9 @@ export default function EstimateDrawer({
                         </>
                       ) : "Installation and delivery are reviewed and quoted separately."}
                     </div>
-                  ) : !isGroundMountEstimate ? (
+                  ) : null}
+
+                  {!isAtlasWarehouseEstimateProduct(formState.productType) && !isGroundMountEstimate ? (
                     <label className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">
                       <input
                         type="checkbox"
