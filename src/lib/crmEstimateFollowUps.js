@@ -1,4 +1,6 @@
-import { reviewInvitationHtml } from "./quoteReview.mjs"
+import { getAtlasWarehouseIdentityTerms } from "./atlasProductIdentity.js"
+import { SMART_STEEL_SITE_URL, smartSteelContact } from "./brandEntity.js"
+import { escapeReviewHtml as escapeHtml } from "./quoteReview.mjs"
 
 const FOLLOW_UP_STEPS = [
   {
@@ -121,47 +123,55 @@ export function buildFollowUpHtml({ copy, estimate, shareUrl, responseBaseUrl, i
     : isLsf
       ? "Smart Steel LSF"
       : "Smart Steel"
-  const logo = identity === "atlas"
-    ? "https://www.smartsteel.co.za/atlas/atlas-logo-horizontal-light.png"
-    : "https://www.smartsteel.co.za/LogoWhite.png"
-  const escapedBody = String(copy.body || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/\r?\n/g, "<br>")
-  const escapedTitle = String(estimate?.title || `Estimate V${estimate?.version_no || 1}`)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
+  const isAtlasBrand = identity === "atlas"
+  const logo = isAtlasBrand ? "/atlas/email/atlas-logo.png" : "/Logo.png"
+  const logoWidth = isAtlasBrand ? 182 : 126
+  const logoHeight = isAtlasBrand ? 33 : 66
+  const title = escapeHtml(estimate?.title || `Estimate V${estimate?.version_no || 1}`)
+  const message = String(copy.body || "").split(/\r?\n(?:[ \t]*\r?\n)+/).filter(Boolean)
+    .map(paragraph => `<p style="margin:0 0 16px;font-size:15px;line-height:1.65;color:#334155;">${escapeHtml(paragraph).replace(/\r?\n/g, "<br>")}</p>`).join("")
+  const button = (url, label, primary = false) => {
+    const background = primary ? accent : "#ffffff"
+    const color = primary ? "#ffffff" : dark
+    return `<table role="presentation" border="0" cellspacing="0" cellpadding="0"><tr>
+      <td bgcolor="${background}" style="background:${background};border:1px solid ${primary ? accent : dark};padding:12px 18px;border-radius:10px;">
+        <a href="${escapeHtml(url)}" style="display:block;color:${color};font-size:14px;font-weight:700;line-height:1.5;text-decoration:none;">${label} &rarr;</a>
+      </td></tr></table>`
+  }
 
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>
-    @media only screen and (max-width:520px) {
+    @media only screen and (max-width:600px) {
+      .follow-up-outer { padding:0 !important; }
       .follow-up-padding { padding-left:20px !important; padding-right:20px !important; }
+      .follow-up-heading { font-size:32px !important; }
     }
-  </style></head><body style="margin:0;background:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:#0f172a;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr><td align="center" style="padding:24px 12px;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:620px;background:#fff;border:1px solid #dbe4ee;">
-      <tr><td style="padding:24px 28px;background:${dark};border-top:5px solid ${accent};color:#fff;">
-        <img src="${logo}" alt="${brand}" width="210" style="display:block;max-width:210px;height:auto;border:0;margin:0 0 24px;">
-        <p style="margin:0 0 8px;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;color:#cbd5e1;">${brand}</p>
-        <h1 style="margin:0;font-size:25px;line-height:1.2;">${copy.heading}</h1>
+  </style></head><body style="margin:0;background:#edf2f5;font-family:Arial,Helvetica,sans-serif;color:${dark};">
+  <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#edf2f5"><tr><td class="follow-up-outer" align="center" style="padding:24px 8px;">
+    <!--[if mso]><table role="presentation" width="680" border="0" cellspacing="0" cellpadding="0"><tr><td><![endif]-->
+    <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" bgcolor="#ffffff" style="width:100%;max-width:680px;background:#ffffff;border-radius:22px;overflow:hidden;">
+      <tr><td height="5" bgcolor="${accent}" style="height:5px;font-size:0;line-height:0;border-radius:22px 22px 0 0;">&nbsp;</td></tr>
+      <tr><td class="follow-up-padding" style="padding:24px 32px 0;">
+        <img src="${SMART_STEEL_SITE_URL}${logo}" alt="${brand}" width="${logoWidth}" height="${logoHeight}" style="display:block;width:${logoWidth}px;height:${logoHeight}px;border:0;color:${dark};font-size:12px;">
       </td></tr>
-      <tr><td class="follow-up-padding" style="padding:28px;">
-        <div style="font-size:15px;line-height:1.75;color:#334155;">${escapedBody}</div>
-        <div style="margin:24px 0;padding:16px 18px;background:#f8fafc;border-left:4px solid ${accent};">
-          <p style="margin:0 0 5px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:#64748b;">Estimate</p>
-          <p style="margin:0;font-size:15px;font-weight:700;color:#0f172a;">${escapedTitle}</p>
-        </div>
-        <a href="${shareUrl}" style="display:inline-block;padding:13px 18px;background:${accent};color:#fff;text-decoration:none;font-size:14px;font-weight:700;">View estimate</a>
-        ${copy.showProof ? `<div style="margin-top:22px;padding:18px;background:#f8fafc;border:1px solid #dbe4ee;">
-          <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:${accent};">Completed work</p>
-          <p style="margin:0 0 12px;color:#475569;font-size:13px;line-height:1.6;">See recent Smart Steel structures and installations completed on real South African sites.</p>
-          <a href="https://www.smartsteel.co.za/recent" style="color:${accent};font-size:13px;font-weight:700;">View recent projects →</a>
-        </div>` : ""}
-        ${responseBaseUrl ? `<div style="margin-top:28px;padding-top:24px;border-top:1px solid #e2e8f0;">
-          <p style="margin:0 0 6px;font-size:11px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:${accent};">One quick question</p>
-          <h2 style="margin:0 0 15px;font-size:19px;line-height:1.3;color:#0f172a;">Where are you with your project?</h2>
+      <tr><td class="follow-up-padding" style="padding:22px 32px 10px;">
+        <h1 class="follow-up-heading" style="margin:0 0 20px;font-size:40px;line-height:1.1;letter-spacing:-1px;color:${dark};">${escapeHtml(copy.heading)}</h1>
+        ${message}
+      </td></tr>
+      <tr><td class="follow-up-padding" style="padding:0 32px;">
+        <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><td bgcolor="#f3f7fa" style="padding:20px 18px;background:#f3f7fa;border:1px solid #d5e1e8;border-radius:16px;">
+        <p style="margin:0 0 6px;font-size:11px;font-weight:700;line-height:1.5;letter-spacing:1.4px;color:#526878;">YOUR ESTIMATE</p>
+        <p style="margin:0 0 16px;font-size:18px;font-weight:700;line-height:1.35;color:${dark};">${title}</p>
+        ${button(shareUrl, "View estimate")}
+        </td></tr></table>
+      </td></tr>
+      <tr><td class="follow-up-padding" style="padding:24px 32px;">
+        ${copy.showProof ? `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0"><tr><td style="padding:0 0 20px;">
+          <h2 style="margin:0 0 8px;font-size:18px;line-height:1.3;color:${dark};">Completed work</h2>
+          <p style="margin:0 0 12px;color:#475569;font-size:14px;line-height:1.6;">See recent Smart Steel structures and installations completed on real South African sites.</p>
+          <a href="${SMART_STEEL_SITE_URL}/recent" style="color:${accent};font-size:14px;font-weight:700;">View recent projects &rarr;</a>
+        </td></tr></table>` : ""}
+        ${responseBaseUrl ? `<div>
+          <h2 style="margin:0 0 15px;font-size:23px;line-height:1.25;color:${dark};">Where are you with your project?</h2>
           <p style="margin:0 0 16px;font-size:13px;line-height:1.6;color:#64748b;">Choose the option that best fits, or simply reply to this email.</p>
           <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;">
             ${ESTIMATE_RESPONSE_OPTIONS.map(option => {
@@ -170,21 +180,36 @@ export function buildFollowUpHtml({ copy, estimate, shareUrl, responseBaseUrl, i
               const helper = primary ? "Review the scope and next steps before confirming acceptance online." : option.helper
               const href = primary ? `${shareUrl}#accept-quote` : `${responseBaseUrl}?choice=${option.key}`
               return `<tr><td style="padding:0 0 10px;">
-                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:collapse;"><tr>
-                  <td bgcolor="${primary ? dark : "#f8fafc"}" style="border:1px solid ${primary ? dark : "#dbe4ee"};text-align:left;">
-                    <a href="${href}" style="display:block;padding:14px 16px 5px;color:${primary ? "#ffffff" : dark};font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:700;line-height:1.4;text-decoration:none;">${label} &rarr;</a>
-                    <p style="margin:0;padding:0 16px 14px;color:${primary ? "#c1d9e5" : "#64748b"};font-family:Arial,Helvetica,sans-serif;font-size:12px;font-weight:400;line-height:1.5;">${helper}</p>
+                <table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="width:100%;border-collapse:separate;"><tr>
+                  <td bgcolor="${primary ? accent : "#ffffff"}" style="padding:2px;border:1px solid ${primary ? accent : "#ccd9e4"};border-radius:12px;text-align:left;">
+                    <a href="${escapeHtml(href)}" style="display:block;padding:12px 14px;color:${primary ? "#ffffff" : dark};font-family:Arial,Helvetica,sans-serif;font-size:15px;font-weight:700;line-height:1.4;text-decoration:none;">
+                      ${label} <span style="color:${primary ? "#ffffff" : accent};">&nbsp;&rarr;</span><br>
+                      <span style="color:${primary ? "#ffffff" : "#526878"};font-size:13px;font-weight:400;line-height:1.5;">${helper}</span>
+                    </a>
                   </td>
                 </tr></table>
               </td></tr>`
             }).join("")}
           </table>
         </div>` : ""}
-        ${reviewInvitationHtml(bookingUrl)}
-        <p style="margin:24px 0 0;font-size:12px;line-height:1.6;color:#64748b;">Reply directly to this email and the Smart Steel team will assist you.</p>
+        ${bookingUrl ? `<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin-top:16px;"><tr><td bgcolor="#eaf3f8" style="padding:20px 18px;background:#eaf3f8;border:1px solid #c9dce7;border-radius:16px;">
+          <h2 style="margin:0 0 8px;font-size:18px;line-height:1.3;color:${dark};">Let’s talk through your proposal</h2>
+          <p style="margin:0 0 14px;font-size:14px;line-height:1.6;color:#475569;">Book a 15-minute phone call with Marco to walk through the proposed scope and answer your questions.</p>
+          ${button(bookingUrl, "Book a 15-minute call", true)}
+          <p style="margin:10px 0 0;font-size:12px;line-height:1.6;color:#526878;">You can also reply directly to this email.</p>
+        </td></tr></table>` : ""}
       </td></tr>
-      <tr><td style="padding:18px 28px;background:${dark};color:#cbd5e1;font-size:12px;">info@smartsteel.co.za · +27 82 846 4555 · smartsteel.co.za</td></tr>
+      <tr><td class="follow-up-padding" bgcolor="${dark}" style="padding:24px 32px;background:${dark};border-radius:0 0 22px 22px;color:#ffffff;">
+        <p style="margin:0 0 5px;font-size:16px;font-weight:700;line-height:1.4;">${brand}</p>
+        <p style="margin:0 0 14px;font-size:12px;line-height:1.5;color:#c6d7e3;">Smart Steel Solutions (Pty) Ltd<br>Reg. 2025/739075/07 &middot; VAT 4390325704</p>
+        <p style="margin:0;padding-top:12px;border-top:1px solid #40596a;font-size:13px;line-height:1.9;">
+          <a href="mailto:${smartSteelContact.email}" style="color:#ffffff;">${smartSteelContact.email}</a> &nbsp;&middot;&nbsp;
+          <a href="tel:${smartSteelContact.telephone}" style="color:#ffffff;white-space:nowrap;">${smartSteelContact.displayTelephone}</a> &nbsp;&middot;&nbsp;
+          <a href="${SMART_STEEL_SITE_URL}" style="color:#ffffff;">smartsteel.co.za</a>
+        </p>
+      </td></tr>
     </table>
+    <!--[if mso]></td></tr></table><![endif]-->
   </td></tr></table></body></html>`
 }
 
@@ -200,4 +225,3 @@ export function getEstimateBrandIdentity(lead, estimate) {
     .some((term) => identity.includes(term))) return "lsf"
   return "smart-steel"
 }
-import { getAtlasWarehouseIdentityTerms } from "./atlasProductIdentity.js"
