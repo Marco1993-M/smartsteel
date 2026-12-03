@@ -359,7 +359,7 @@ function createWallShape({ span, height, garagePositions, pedestrianPositions, g
   return shape
 }
 
-function CameraRig({ position, target, bounds, controlsRef }) {
+function CameraRig({ position, target, bounds, controlsRef, manualCameraRef }) {
   const { camera, size } = useThree()
   const movingRef = useRef(true)
   const destination = useMemo(() => {
@@ -385,11 +385,15 @@ function CameraRig({ position, target, bounds, controlsRef }) {
   const targetDestination = useMemo(() => new Vector3(...target), [target])
 
   useEffect(() => {
-    movingRef.current = true
-  }, [destination, targetDestination])
+    manualCameraRef.current = false
+  }, [position, target, bounds, manualCameraRef])
+
+  useEffect(() => {
+    movingRef.current = !manualCameraRef.current
+  }, [destination, targetDestination, manualCameraRef])
 
   useFrame(() => {
-    if (!movingRef.current) return
+    if (!movingRef.current || manualCameraRef.current) return
     camera.position.lerp(destination, 0.09)
     controlsRef.current?.target.lerp(targetDestination, 0.09)
     controlsRef.current?.update()
@@ -397,6 +401,7 @@ function CameraRig({ position, target, bounds, controlsRef }) {
     if (camera.position.distanceTo(destination) < 0.015 && (!controlsRef.current || controlsRef.current.target.distanceTo(targetDestination) < 0.015)) {
       camera.position.copy(destination)
       controlsRef.current?.target.copy(targetDestination)
+      controlsRef.current?.update()
       movingRef.current = false
     }
   })
@@ -942,6 +947,7 @@ export default function WarehouseBuilderScene(props) {
   const plan = props.systemVariant === "atlas" ? getAtlasWarehousePlan(props) : null
   const planView = cameraView === "plan" && Boolean(plan)
   const controlsRef = useRef(null)
+  const manualCameraRef = useRef(false)
   const previousSystemRef = useRef(props.systemVariant)
   const scale = SCENE_SCALE
   const w = width * scale
@@ -963,6 +969,7 @@ export default function WarehouseBuilderScene(props) {
   const modelBounds = useMemo(() => [w + 0.6, modelHeight + 0.1, l + 0.6], [w, modelHeight, l])
   const frontPosition = useMemo(() => [0, orbitTarget[1], Math.max(4.4, l)], [orbitTarget, l])
   const cameraPosition = cameraView === "front" ? frontPosition : cameraPositions[cameraView]
+  const cameraOptions = useMemo(() => ({ position: cameraPosition, fov: 40 }), [cameraPosition])
   const minDistance = Math.max(3.4, Math.sqrt(w ** 2 + l ** 2) * 0.62)
   const maxDistance = Math.max(8.5, Math.sqrt(w ** 2 + l ** 2) * 8)
 
@@ -1010,7 +1017,7 @@ export default function WarehouseBuilderScene(props) {
         Live 3D build view
       </div> : null}
       {planView ? <AtlasWarehousePlanViewer key={`${plan.familyCode}-${plan.lengthM}-${props.gableMode}`} plan={plan} /> : <Canvas
-        camera={{ position: cameraPosition, fov: 40 }}
+        camera={cameraOptions}
         gl={printReady ? { preserveDrawingBuffer: true } : undefined}
         dpr={printReady ? 1.5 : [1, 1.5]}
         performance={{ min: 0.55 }}
@@ -1035,7 +1042,7 @@ export default function WarehouseBuilderScene(props) {
         />
         <directionalLight position={[-4.5, 4.5, -3.2]} intensity={0.48} />
         <spotLight position={[0, 6.4, 2.6]} angle={0.42} penumbra={0.6} intensity={0.46} />
-        <CameraRig position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} />
+        <CameraRig position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} manualCameraRef={manualCameraRef} />
         <WarehouseMesh {...props} structureView={cameraView === "structure"} />
         <ContactShadows
           position={[0, -0.53, 0]}
@@ -1048,8 +1055,12 @@ export default function WarehouseBuilderScene(props) {
         />
         <OrbitControls
           ref={controlsRef}
-          enablePan={false}
-          target={orbitTarget}
+          enableDamping={false}
+          enablePan={!printReady}
+          onStart={() => {
+            manualCameraRef.current = true
+            setHasInteracted(true)
+          }}
           minDistance={minDistance}
           maxDistance={maxDistance}
           minPolarAngle={Math.PI / 5}

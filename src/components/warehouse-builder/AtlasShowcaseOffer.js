@@ -5,8 +5,13 @@ import { Dialog } from '@headlessui/react'
 import { XMarkIcon, ArrowRightIcon } from '@heroicons/react/24/outline'
 
 // Savings are indicative; eligibility is assessed internally and standard pricing stays unchanged.
-export function AtlasShowcaseOfferTrigger({ onClick }) {
- return <><button type="button" onClick={onClick} aria-haspopup="dialog" className="atlas-offer-trigger inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-[#0043f3]/25 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#0043f3] shadow-[0_0_18px_rgba(0,67,243,0.16)] transition hover:bg-blue-100 hover:shadow-[0_0_22px_rgba(0,67,243,0.25)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0043f3]"><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#0043f3]" />Want to save 10%?<ArrowRightIcon aria-hidden="true" className="h-3.5 w-3.5" /></button>
+export function AtlasShowcaseOfferTrigger({ onClick, compact = false }) {
+ if (compact) return (
+  <button type="button" onClick={onClick} aria-haspopup="dialog" className="inline-flex min-h-8 items-center gap-1 rounded-md text-xs font-semibold text-[#0043f3] underline decoration-[#0043f3]/40 underline-offset-4 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0043f3]">
+   Want to save 10%?<ArrowRightIcon aria-hidden="true" className="h-3 w-3" />
+  </button>
+ )
+ return <><button type="button" onClick={onClick} aria-haspopup="dialog" className={`atlas-offer-trigger inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-[#0043f3]/25 bg-blue-50 px-4 py-2 text-xs font-semibold text-[#0043f3] shadow-[0_0_18px_rgba(0,67,243,0.16)] transition hover:bg-blue-100 hover:shadow-[0_0_22px_rgba(0,67,243,0.25)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0043f3]`}><span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#0043f3]" />Want to save 10%?<ArrowRightIcon aria-hidden="true" className="h-3.5 w-3.5" /></button>
   <style jsx>{`
    .atlas-offer-trigger { animation: atlas-offer-glow 3.4s ease-in-out infinite; }
    @keyframes atlas-offer-glow {
