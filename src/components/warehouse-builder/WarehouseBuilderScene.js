@@ -3,6 +3,7 @@
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { ContactShadows, OrbitControls } from "@react-three/drei"
 import { RotateCw } from "lucide-react"
+import { useReducedMotion } from "framer-motion"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
 import { ATLAS_W06_PROFILES } from "../../lib/atlasW06Geometry"
@@ -941,6 +942,7 @@ function WarehouseMesh({
 
 export default function WarehouseBuilderScene(props) {
   const { width, length, wallHeight, className = "", printReady = false } = props
+  const reduceMotion = useReducedMotion()
   const [hasInteracted, setHasInteracted] = useState(false)
   const [cameraView, setCameraView] = useState("exterior")
   const [sceneVisible, setSceneVisible] = useState(true)
@@ -1055,7 +1057,8 @@ export default function WarehouseBuilderScene(props) {
         />
         <OrbitControls
           ref={controlsRef}
-          enableDamping={false}
+          enableDamping={!printReady && !reduceMotion}
+          dampingFactor={0.38}
           enablePan={!printReady}
           onStart={() => {
             manualCameraRef.current = true
