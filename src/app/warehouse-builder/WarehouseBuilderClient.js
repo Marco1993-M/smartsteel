@@ -439,7 +439,6 @@ export default function WarehouseBuilderClient() {
   const [deviceSaveStatus, setDeviceSaveStatus] = useState("")
   const [activeMobileSceneControl, setActiveMobileSceneControl] = useState(null)
   const [undoSnapshot, setUndoSnapshot] = useState(null)
-  const [isSceneVisible, setIsSceneVisible] = useState(true)
   const [sceneSectionHeight, setSceneSectionHeight] = useState(820)
   const [leadForm, setLeadForm] = useState({
     name: "",
@@ -571,12 +570,6 @@ export default function WarehouseBuilderClient() {
     const element = sceneSectionRef.current
     if (!element) return undefined
 
-    const visibilityObserver = typeof IntersectionObserver === "undefined"
-      ? null
-      : new IntersectionObserver(
-          ([entry]) => setIsSceneVisible(entry.isIntersecting),
-          { threshold: 0.18 }
-        )
     const sizeObserver = typeof ResizeObserver === "undefined"
       ? null
       : new ResizeObserver(() => {
@@ -584,11 +577,9 @@ export default function WarehouseBuilderClient() {
         })
 
     setSceneSectionHeight(Math.ceil(element.getBoundingClientRect().height))
-    visibilityObserver?.observe(element)
     sizeObserver?.observe(element)
 
     return () => {
-      visibilityObserver?.disconnect()
       sizeObserver?.disconnect()
     }
   }, [])
@@ -1191,7 +1182,7 @@ export default function WarehouseBuilderClient() {
 
   return (
     <main
-      className={`min-h-screen overflow-x-hidden px-4 py-8 transition-colors duration-500 sm:px-6 sm:py-10 lg:px-8 ${
+      className={`min-h-screen overflow-x-hidden px-4 pt-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] transition-colors duration-500 sm:px-6 sm:pt-10 lg:px-8 xl:pb-10 ${
         isAtlasWarehouse
           ? "bg-[linear-gradient(180deg,#ffffff_0%,#eef6fa_24%,#ffffff_48%,#edf2f6_100%)]"
           : "bg-[linear-gradient(180deg,#ffffff_0%,#ffffff_12%,#fff8f6_24%,#ffffff_42%,#eef3f7_100%)]"
@@ -1202,8 +1193,8 @@ export default function WarehouseBuilderClient() {
       }}
     >
       <div className="mx-auto min-w-0 max-w-[1540px]">
-        <header className="z-30 flex items-center justify-between gap-4 py-3 xl:sticky xl:top-3 xl:backdrop-blur">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+        <header className="relative z-30 flex items-center justify-between gap-4 border-b border-slate-200 pb-4 pt-2 after:absolute after:-bottom-px after:left-0 after:h-0.5 after:w-10 after:rounded-full after:bg-[var(--builder-accent)] xl:sticky xl:top-3 xl:backdrop-blur">
+          <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
             <Image
               src={isAtlasWarehouse ? "/atlas/atlas-logo-horizontal-dark.png" : builderTheme.logo}
               alt={builderTheme.name}
@@ -1212,11 +1203,11 @@ export default function WarehouseBuilderClient() {
               className={isAtlasWarehouse ? "h-6 w-auto shrink-0 object-contain sm:h-7" : "hidden h-7 w-auto shrink-0 rounded bg-slate-950 px-2 object-contain 2xl:block"}
               priority
             />
-            <div className="min-w-0">
-              <h1 className="text-lg font-bold leading-tight tracking-tight text-[#001d2e] sm:text-xl">
+            <div className="min-w-0 sm:border-l sm:border-slate-200 sm:pl-4">
+              <h1 className="text-xl font-bold leading-tight tracking-tight text-[#001d2e] sm:text-2xl">
                 {builderTheme.title}
               </h1>
-              <p className="mt-1 text-xs font-medium text-slate-600">{config.width}m × {config.length}m × {config.wallHeight}m</p>
+              <p className="mt-1 text-xs font-medium tabular-nums text-slate-600">{config.width}m × {config.length}m × {config.wallHeight}m</p>
             </div>
           </div>
           <div className="hidden shrink-0 border-l border-slate-200 pl-4 xl:block">
@@ -1243,7 +1234,6 @@ export default function WarehouseBuilderClient() {
           </div>
         </header>
 
-        {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <div className="mt-3 flex justify-end xl:hidden"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
 
         <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[440px_minmax(0,1.4fr)] xl:items-start">
           <div className="relative order-2 min-w-0 xl:order-1">
@@ -1612,19 +1602,9 @@ export default function WarehouseBuilderClient() {
 
           <aside className="order-1 min-w-0 space-y-5 xl:order-2 xl:sticky xl:top-24">
             <div ref={sceneSectionRef} className="min-w-0 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:rounded-[2rem] sm:p-5">
-              <div className="mb-3 flex min-w-0 flex-col gap-2 sm:mb-4 sm:flex-row sm:items-center sm:justify-between">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900">Live warehouse preview</p>
-                  <p className="hidden text-sm text-slate-500 sm:block">Rotate, zoom, and watch the footprint update as you edit the build.</p>
-                </div>
-                <div className={`inline-flex min-w-0 max-w-full self-start items-center gap-2 rounded-full px-3 py-1 text-xs font-semibold sm:max-w-[58%] sm:self-auto ${
-                  isAtlasWarehouse ? "bg-[#c1d9e5]/55 text-[#001d2e]" : "bg-slate-100 text-slate-600"
-                }`}>
-                  {isAtlasWarehouse ? (
-                    <Image src="/atlas/atlas-mark-dark.png" alt="" width={18} height={18} className="h-4 w-4 shrink-0 object-contain" />
-                  ) : null}
-                  <span className="truncate">{systemLabel} · {roofTypeLabel}</span>
-                </div>
+              <div className="mb-3 min-w-0 sm:mb-4">
+                <p className="text-sm font-semibold text-slate-900">Live warehouse preview</p>
+                <p className="hidden text-sm text-slate-500 sm:block">Rotate, zoom, and watch the footprint update as you edit the build.</p>
               </div>
 
               <div className="relative">
@@ -1637,66 +1617,36 @@ export default function WarehouseBuilderClient() {
                 </div>
 
                 <div className="pointer-events-none absolute inset-x-3 bottom-3 z-20 xl:hidden">
-                  <div className="flex items-end justify-between gap-2">
-                    <div className="pointer-events-auto relative min-w-0 max-w-[calc(100%-3.5rem)] rounded-full border border-slate-200/90 bg-white/94 px-3 py-2 shadow-[0_18px_40px_-24px_rgba(15,23,42,0.55)] backdrop-blur">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <p className="shrink-0 text-sm font-semibold text-slate-950">
-                          {formatCurrency(budgetValue)} <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">excl. VAT</span>
-                        </p>
-                        <span className="h-1 w-1 shrink-0 rounded-full bg-slate-300" />
-                        <p className="truncate text-xs text-slate-500">{mobileSceneSummary}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setApplyingForShowcase(false)
-                          setSubmissionIntent("review")
-                          setShowLeadForm(true)
-                          trackBuilderEvent("warehouse_builder_review_opened", { system: isAtlasWarehouse ? "atlas" : "lsf" })
-                        }}
-                        className="mt-2 w-full rounded-full bg-[var(--builder-accent)] px-3 py-2 text-xs font-semibold text-white"
-                      >
-                        Get my quote
-                      </button>
-                      {budgetPulse && budgetDelta !== 0 ? (
-                        <div className="pointer-events-none absolute left-2 top-full mt-1.5 inline-flex items-center gap-1 rounded-full bg-slate-950 px-2.5 py-1 text-[10px] font-semibold text-white shadow-sm">
-                          <span className="text-slate-300">Updated</span>
-                          <span>{budgetDelta > 0 ? "+" : "-"}{formatCurrency(Math.abs(budgetDelta))}</span>
-                        </div>
-                      ) : null}
-                    </div>
+                  <div className="pointer-events-auto ml-auto flex w-fit flex-col gap-2">
+                    {mobileSceneControls
+                      .filter((control) => !activeMobileSceneControl || control.key !== activeMobileSceneControl)
+                      .map((control) => {
+                      const Icon = control.icon
+                      const isActive = activeMobileSceneControl === control.key
 
-                    <div className="pointer-events-auto flex flex-col gap-2 transition-all duration-200 ease-out">
-                      {mobileSceneControls
-                        .filter((control) => !activeMobileSceneControl || control.key !== activeMobileSceneControl)
-                        .map((control) => {
-                        const Icon = control.icon
-                        const isActive = activeMobileSceneControl === control.key
-
-                        return (
-                          <button
-                            key={control.key}
-                            type="button"
-                            onClick={() =>
-                              setActiveMobileSceneControl((current) =>
-                                current === control.key ? null : control.key
-                              )
-                            }
-                            className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-sm backdrop-blur transition ${
-                              isActive
-                                ? isAtlasWarehouse
-                                  ? "border-[#0043f3] bg-[#0043f3] text-white"
-                                  : "border-slate-900 bg-slate-900 text-white"
-                                : "border-slate-200/90 bg-white/94 text-slate-700"
-                            }`}
-                            aria-label={control.label}
-                            title={control.label}
-                          >
-                            <Icon className="h-4.5 w-4.5" />
-                          </button>
-                        )
-                        })}
-                    </div>
+                      return (
+                        <button
+                          key={control.key}
+                          type="button"
+                          onClick={() =>
+                            setActiveMobileSceneControl((current) =>
+                              current === control.key ? null : control.key
+                            )
+                          }
+                          className={`flex h-11 w-11 items-center justify-center rounded-full border shadow-sm backdrop-blur transition ${
+                            isActive
+                              ? isAtlasWarehouse
+                                ? "border-[#0043f3] bg-[#0043f3] text-white"
+                                : "border-slate-900 bg-slate-900 text-white"
+                              : "border-slate-200/90 bg-white/94 text-slate-700"
+                          }`}
+                          aria-label={control.label}
+                          title={control.label}
+                        >
+                          <Icon className="h-4.5 w-4.5" />
+                        </button>
+                      )
+                      })}
                   </div>
 
                   {activeMobileSceneControl ? (
@@ -1816,7 +1766,7 @@ export default function WarehouseBuilderClient() {
                   <p className={`mt-2 text-4xl font-semibold tracking-tight transition sm:text-5xl ${budgetPulse ? "scale-[1.015]" : "scale-100"}`}>{formatCurrency(budgetValue)}</p>
                   {budgetDelta !== 0 ? <p aria-live="polite" className={`mt-2 text-xs ${priceChangeTone}`}>{priceChangeLabel}</p> : null}
                   <p className="mt-3 text-sm leading-6 text-slate-600">Supply estimate for these selections. Final scope and price confirmed in your quote.</p>
-                  {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <div className="mt-4"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
+                  {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <div className="mt-4 hidden xl:block"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
                 </div>
               <div className="mt-5 grid gap-3">
                 <button
@@ -1974,12 +1924,16 @@ export default function WarehouseBuilderClient() {
         </div>
        </Dialog>
       ) : null}
-      {!isSceneVisible && !submitted && !showLeadForm ? (
-        <div className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-50 xl:hidden">
+      {!showLeadForm && !showShowcaseOffer ? (
+        <div className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-50 xl:hidden">
           <div className="mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-2.5 pl-4 shadow-[0_20px_55px_-20px_rgba(15,23,42,0.5)] backdrop-blur">
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-950">{formatCurrency(budgetValue)} <span className="text-[9px] uppercase tracking-[0.08em] text-slate-400">excl. VAT</span></p>
-              <p className="truncate text-[11px] text-slate-500">{mobileSceneSummary}</p>
+              <p aria-live="polite" className="text-sm font-semibold text-slate-950">{formatCurrency(budgetValue)} <span className="text-[9px] uppercase tracking-[0.08em] text-slate-400">excl. VAT</span></p>
+              {!isCullinanReferral && offerAvailable && isAtlasWarehouse ? (
+                <AtlasShowcaseOfferTrigger compact onClick={() => setShowShowcaseOffer(true)} />
+              ) : (
+                <p className="truncate text-[11px] text-slate-500">{mobileSceneSummary}</p>
+              )}
             </div>
             <button
               type="button"
@@ -1989,7 +1943,7 @@ export default function WarehouseBuilderClient() {
                 setShowLeadForm(true)
                 trackBuilderEvent("warehouse_builder_review_opened", { system: isAtlasWarehouse ? "atlas" : "lsf" })
               }}
-              className="shrink-0 rounded-xl bg-[var(--builder-accent)] px-4 py-3 text-xs font-semibold text-white"
+              className="min-h-11 shrink-0 rounded-xl bg-[var(--builder-accent)] px-3 py-2 text-xs font-semibold text-white sm:px-4"
             >
               Get my quote
             </button>
