@@ -67,7 +67,9 @@ export function trackBuilderFunnelEvent(builder, eventName, properties = {}, opt
 
   const journey = getJourney(builder)
   const onceKey = `${JOURNEY_PREFIX}.sent.${journey.id}.${eventName}`
-  if (options.once !== false && window.sessionStorage.getItem(onceKey)) return
+  const eventWasRecorded = Boolean(window.sessionStorage.getItem(onceKey))
+  const dedupeKey = options.dedupeKey ? `${onceKey}.${options.dedupeKey}` : onceKey
+  if (options.once !== false && window.sessionStorage.getItem(dedupeKey)) return
 
   const entry = readJson(window.sessionStorage, `${ENTRY_PREFIX}.${builder}`)
   let referrerPath = ""
@@ -89,7 +91,7 @@ export function trackBuilderFunnelEvent(builder, eventName, properties = {}, opt
     properties: cleanProperties(properties),
   }
 
-  if (typeof window.gtag === "function") {
+  if (typeof window.gtag === "function" && (!options.dedupeKey || !eventWasRecorded)) {
     window.gtag("event", eventName, {
       builder_type: builder,
       builder_journey_id: journey.id,
@@ -100,6 +102,7 @@ export function trackBuilderFunnelEvent(builder, eventName, properties = {}, opt
   }
 
   window.sessionStorage.setItem(onceKey, "1")
+  if (dedupeKey !== onceKey) window.sessionStorage.setItem(dedupeKey, "1")
   fetch("/api/analytics/builder-events", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
