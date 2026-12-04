@@ -37,13 +37,13 @@ export function AtlasBuilderDesktopQuote({ price, onQuote }) {
   )
 }
 
-export function AtlasBuilderMobileQuote({ price, summary, onQuote, children }) {
+export function AtlasBuilderMobileQuote({ price, summary, onQuote, children, trackWarehousePrice = false }) {
   return (
     <div className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-50 xl:hidden">
       <div className="relative isolate mx-auto flex max-w-xl items-center justify-between gap-3 overflow-hidden rounded-2xl border border-[#a6bfff] bg-[#edf3ff] p-2.5 pl-4 shadow-[0_12px_32px_-8px_rgba(0,43,158,0.36)]">
         <span aria-hidden="true" className="pointer-events-none absolute -right-8 -top-10 -z-10 h-40 w-40 rotate-45 rounded-3xl border border-[#0043f3]/10 before:absolute before:inset-3 before:rounded-2xl before:border before:border-[#0043f3]/10 after:absolute after:inset-6 after:rounded-xl after:border after:border-[#0043f3]/10" />
         <div className="min-w-0">
-          <p aria-live="polite" className="text-lg font-bold leading-tight tracking-tight tabular-nums text-[#001d2e]"><span className="whitespace-nowrap">{price}</span> <span className="inline-block whitespace-nowrap text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-600">excl. VAT</span></p>
+          <p data-warehouse-guide-price={trackWarehousePrice ? "" : undefined} aria-live="polite" className="text-lg font-bold leading-tight tracking-tight tabular-nums text-[#001d2e]"><span className="whitespace-nowrap">{price}</span> <span className="inline-block whitespace-nowrap text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-600">excl. VAT</span></p>
           {children || <p className="mt-0.5 truncate text-[11px] text-slate-600">{summary}</p>}
         </div>
         <AtlasBuilderQuoteButton onClick={onQuote} />
