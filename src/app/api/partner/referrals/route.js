@@ -43,10 +43,10 @@ export async function POST(request) {
 
     const partnerId = partner.data.id
     const { data: existing, error: existingError } = await supabaseServer.from("partner_opportunities")
-      .select("id").eq("partner_id", partnerId).eq("origin_branch_id", branch.data.id)
+      .select("reference").eq("partner_id", partnerId).eq("origin_branch_id", branch.data.id)
       .eq("referral_submission_id", submissionId).maybeSingle()
     if (existingError) throw existingError
-    if (existing) return NextResponse.json({ success: true })
+    if (existing) return NextResponse.json({ success: true, reference: existing.reference })
 
     const today = new Date().toISOString().slice(0, 10)
     const family = `W${String(validation.configuration.width).padStart(2, "0")}`
@@ -63,7 +63,7 @@ export async function POST(request) {
 
     const installationRequested = configuration.installationInterest === true
     const deliveryRequested = configuration.deliveryRequired === true
-    const { error } = await supabaseServer.from("partner_opportunities").upsert({
+    const { data: inserted, error } = await supabaseServer.from("partner_opportunities").upsert({
       partner_id: partnerId,
       origin_branch_id: branch.data.id,
       referral_submission_id: submissionId,
@@ -80,14 +80,22 @@ export async function POST(request) {
       indicative_amount_ex_vat: safeRelease.commercial.amountExVat,
       notes: [
         "Source: AFGRI Cullinan display QR",
+        body.submissionChannel === "WhatsApp" ? "Submission channel: WhatsApp" : "",
         deliveryRequested ? "Delivery estimate requested." : "",
         installationRequested ? "Installation estimate requested. Confirm scope with the customer." : "",
         clean(configuration.notes, 2000),
       ].filter(Boolean).join("\n"),
       submitted_at: new Date().toISOString(),
-    }, { onConflict: "referral_submission_id", ignoreDuplicates: true })
+    }, { onConflict: "referral_submission_id", ignoreDuplicates: true }).select("reference").maybeSingle()
     if (error) throw error
-    return NextResponse.json({ success: true })
+    if (inserted) return NextResponse.json({ success: true, reference: inserted.reference })
+
+    // A concurrent retry may have inserted the same submission first.
+    const { data: saved, error: lookupError } = await supabaseServer.from("partner_opportunities")
+      .select("reference").eq("partner_id", partnerId).eq("origin_branch_id", branch.data.id)
+      .eq("referral_submission_id", submissionId).single()
+    if (lookupError) throw lookupError
+    return NextResponse.json({ success: true, reference: saved.reference })
   } catch (error) {
     console.error("Cullinan referral could not be saved", { code: error?.code })
     return NextResponse.json({ error: "We couldn’t save your enquiry. Your details are still here. Please try again." }, { status: 503 })
