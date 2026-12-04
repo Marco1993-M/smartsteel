@@ -194,6 +194,13 @@ function buildBuilderFunnelPeriod(records, start, end) {
       return { key, label, value, rate: percentage(value, viewed) }
     })
     const countJourneys = (name) => new Set(events.filter((event) => event.event_name === name).map((event) => event.journey_id)).size
+    // configuration_started is emitted once per journey, including when the visitor opens the quote form with the current layout.
+    const editStarts = new Set(events.filter(event =>
+      event.event_name === "configuration_started" &&
+      typeof event.properties?.first_field === "string" &&
+      event.properties.first_field.trim() &&
+      event.properties.first_field !== "accepted_default"
+    ).map(event => event.journey_id)).size
     const blockers = new Map()
     for (const event of events) {
       if (event.event_name !== "lead_validation_blocked" || !event.properties?.field) continue
@@ -202,6 +209,8 @@ function buildBuilderFunnelPeriod(records, start, end) {
       blockers.get(field).add(event.journey_id)
     }
     return {
+      editStarts,
+      editStartRate: percentage(editStarts, viewed),
       formStarts: countJourneys("lead_form_started"),
       blockedJourneys: countJourneys("lead_validation_blocked"),
       submittedJourneys: countJourneys("lead_submit_started"),
@@ -264,7 +273,10 @@ function buildBuilderFunnelPeriod(records, start, end) {
     const tag = view.properties?.entry_path
     groupedEvents.get(knownEntries.has(tag) ? tag : "untagged").push(event)
   }
-  const warehouseEntries = entries.map(([key, label]) => ({ key, label, ...summarize(groupedEvents.get(key)) }))
+  const warehouseEntries = entries.map(([key, label]) => {
+    const events = groupedEvents.get(key)
+    return { key, label, ...summarize(events), devices: summarizeDevices(events) }
+  })
   return { ...summarize(inPeriod), builders, warehouseEntries }
 }
 
