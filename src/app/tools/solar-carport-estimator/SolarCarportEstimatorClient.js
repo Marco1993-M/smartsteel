@@ -1,6 +1,6 @@
 "use client"
 
-import Image from "next/image"
+import { AtlasBuilderContactOption, AtlasBuilderDesktopQuote, AtlasBuilderHeader, AtlasBuilderMobileQuote } from "../../../components/warehouse-builder/AtlasBuilderChrome"
 import dynamic from "next/dynamic"
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
@@ -253,8 +253,8 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
     "",
     "Please get in touch with me about the next step.",
   ].join("\n")
-  const continueOnWhatsApp = () => {
-    setContactChannel("whatsapp")
+  const openEnquiry = (channel = "quote") => {
+    setContactChannel(channel)
     setShowEnquiryForm(true)
     setActiveStage("enquire")
     window.setTimeout(() => document.querySelector("#solar-carport-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0)
@@ -502,68 +502,18 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
     }
   }
 
+  const layoutSummary = `${parkingRuns.length} run${parkingRuns.length === 1 ? "" : "s"} · ${totalParkingSpaces} spaces · ${totalPanelCapacity} panels`
+  const openQuote = () => openEnquiry()
+
   return (
-    <main className="min-h-screen overflow-hidden bg-[linear-gradient(180deg,#ffffff_0%,#ffffff_7rem,#edf4f8_18rem,#edf4f8_100%)] px-4 pb-28 pt-24 text-[#001d2e] sm:px-6 sm:pt-28 lg:px-8 lg:pb-10">
-      <div className="mx-auto max-w-[1380px]">
-        <section
-          className="relative overflow-hidden rounded-[1.3rem] border border-[#0043f3]/25 bg-[#001d2e] px-4 py-4 text-white shadow-sm sm:rounded-[1.6rem] sm:px-6 sm:py-5"
-          style={{ background: "linear-gradient(118deg, #001d2e 0%, #073c8d 58%, #0043f3 100%)" }}
-        >
-          <div className="pointer-events-none absolute -right-24 -top-36 h-72 w-72 rotate-45 border-[28px] border-white/[0.07]" />
-          <div className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-3xl">
-              <div className="mb-2 flex items-center gap-3 sm:mb-4">
-                <Image src="/atlas/atlas-logo-horizontal-light.png" alt="Atlas by Smart Steel" width={240} height={48} className="h-6 max-w-[190px] object-contain object-left sm:h-8 sm:max-w-none" priority />
-                <span className="hidden h-7 w-px bg-white/20 sm:block" />
-                <p className="hidden text-[10px] font-semibold uppercase tracking-[0.24em] text-white/65 sm:block">Live configuration</p>
-              </div>
-              <p className="hidden text-[11px] font-semibold uppercase tracking-[0.26em] text-[#c1d9e5] sm:block">Atlas solar carport estimator</p>
-              <h1 className="text-xl font-semibold tracking-tight text-white sm:mt-2 sm:text-3xl lg:text-[2rem]">
-                Build and price your Atlas solar carport
-              </h1>
-              <p className="mt-2 hidden max-w-2xl text-sm leading-6 text-white/70 sm:block">
-                Configure a modular ZAM steel carport and see the structure-only budget update live.
-              </p>
-            </div>
-            <div className="hidden flex-wrap gap-2 sm:flex lg:max-w-[460px] lg:justify-end">
-              {["Interactive 3D preview", "Live guide excl. VAT", "ZAM steel system"].map((item) => (
-                <span key={item} className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75 backdrop-blur">
-                  {item}
-                </span>
-              ))}
-            </div>
-          </div>
-        </section>
+    <main className="min-h-screen overflow-hidden bg-[linear-gradient(180deg,#ffffff_0%,#ffffff_7rem,#edf4f8_18rem,#edf4f8_100%)] px-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pt-24 text-[#001d2e] sm:px-6 sm:pt-28 lg:px-8 xl:pb-10">
+      <div className="mx-auto max-w-[1540px]">
+        <AtlasBuilderHeader title="Build and price your Atlas solar carport" summary={layoutSummary}>
+          <AtlasBuilderDesktopQuote price={priceLabel} onQuote={openQuote} />
+        </AtlasBuilderHeader>
 
-        <div className="sticky top-3 z-40 mt-4 hidden border border-[#001d2e]/15 bg-white/95 px-5 py-3 shadow-[0_18px_40px_-28px_rgba(0,29,46,0.85)] backdrop-blur lg:flex lg:items-center lg:justify-between lg:gap-6">
-          <div className="flex min-w-0 items-center gap-5">
-            <div className="min-w-0 border-r border-[#c1d9e5] pr-5">
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#0043f3]">Current configuration</p>
-              <p className="mt-1 truncate text-sm font-bold text-[#001d2e]">
-                {parkingRuns.length} run{parkingRuns.length === 1 ? "" : "s"} · {totalParkingSpaces} spaces · {totalPanelCapacity} panels
-              </p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8295b3]">Guide excl. VAT</p>
-              <p className="mt-1 text-xl font-bold tracking-[-0.03em] text-[#001d2e]">{priceLabel}</p>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              setContactChannel("quote")
-              setShowEnquiryForm(true)
-              setActiveStage("enquire")
-              window.setTimeout(() => document.querySelector("#solar-carport-workspace")?.scrollIntoView({ behavior: "smooth", block: "start" }), 0)
-            }}
-            className="shrink-0 bg-[#0043f3] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#073c8d]"
-          >
-            Continue with this estimate
-          </button>
-        </div>
-
-        <section className="mt-6 grid items-start gap-6 lg:grid-cols-12">
-          <div className="min-w-0 border border-[#c1d9e5] bg-white p-4 shadow-[0_24px_60px_-48px_rgba(0,29,46,0.8)] sm:p-6 lg:sticky lg:top-24 lg:col-span-7">
+        <section className="mt-4 grid items-start gap-6 lg:grid-cols-12">
+          <div className="min-w-0 rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:rounded-[2rem] sm:p-5 lg:sticky lg:top-24 lg:col-span-7">
             <SolarCarportPreview
               parkingCount={selectedParkingCount}
               rowLength={selectedRun?.length || 6}
@@ -835,6 +785,11 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
                 <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#0043f3]">Step 3</p>
                 <h2 className="mt-2 text-xl font-bold tracking-[-0.025em] text-[#001d2e]">{contactChannel === "whatsapp" ? "Continue on WhatsApp" : "Request a reviewed quote"}</h2>
                 <p className="mt-2 text-sm leading-6 text-slate-600">{contactChannel === "whatsapp" ? "Add your contact details so we can save your plan in our CRM before opening WhatsApp." : "Send the plan to Smart Steel and we’ll confirm the site-specific scope with you."}</p>
+                <AtlasBuilderContactOption
+                  isWhatsApp={contactChannel === "whatsapp"}
+                  disabled={isSubmitting}
+                  onSwitch={() => setContactChannel(current => current === "whatsapp" ? "quote" : "whatsapp")}
+                />
 
                 <div className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-[#0043f3]/15 bg-white px-4 py-3">
                   <div>
@@ -964,29 +919,9 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
         </section>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[#121a20]/15 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-24px_rgba(18,26,32,0.7)] backdrop-blur lg:hidden">
-        <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0043f3]">
-              Current guide
-            </p>
-            <p className="mt-0.5 truncate text-lg font-semibold tracking-[-0.03em] text-[#121a20]">
-              {priceLabel}
-              <span className="ml-1 text-xs font-medium tracking-normal text-[#121a20]/55">excl. VAT</span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={continueOnWhatsApp}
-            className="inline-flex shrink-0 items-center gap-2 bg-[#25D366] px-4 py-3 text-sm font-semibold text-[#0b2715] shadow-sm transition hover:bg-[#1fbd58]"
-          >
-            <svg viewBox="0 0 32 32" aria-hidden="true" className="h-5 w-5 fill-current">
-              <path d="M16 3.2a12.7 12.7 0 0 0-10.9 19.2L3.5 28.8l6.6-1.7A12.8 12.8 0 1 0 16 3.2Zm0 23.2a10.4 10.4 0 0 1-5.3-1.5l-.4-.2-3.9 1 1-3.8-.3-.4A10.4 10.4 0 1 1 16 26.4Zm5.7-7.8c-.3-.1-1.7-.9-2-.9s-.5-.1-.7.2-.8.9-.9 1.1-.4.3-.7.1a8.5 8.5 0 0 1-2.5-1.5 9.4 9.4 0 0 1-1.8-2.2c-.2-.3 0-.5.1-.6l.5-.6c.2-.2.2-.3.3-.5s0-.4 0-.5l-.9-2.1c-.2-.5-.5-.4-.7-.4h-.6c-.2 0-.5.1-.8.4s-1 1-1 2.4 1 2.8 1.2 3 .2.3.3.5a12 12 0 0 0 4.6 4c.6.3 1 .5 1.4.6.6.2 1.2.2 1.6.1.5-.1 1.7-.7 1.9-1.4s.2-1.2.1-1.4-.3-.2-.6-.4Z" />
-            </svg>
-            WhatsApp
-          </button>
-        </div>
-      </div>
+      {activeStage !== "enquire" ? (
+        <AtlasBuilderMobileQuote price={priceLabel} summary={layoutSummary} onQuote={openQuote} />
+      ) : null}
     </main>
   )
 }

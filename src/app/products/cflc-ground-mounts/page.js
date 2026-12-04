@@ -226,31 +226,10 @@ const breadcrumbSchema = {
 
 export default function AtlasGroundMountsPage() {
   return (
-    <main className="atlas-brand min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#ffffff_7rem,#eef6fa_17rem,#eef6fa_100%)] pb-28 pt-24 text-[#001d2e] sm:pt-28 lg:pb-16">
+    <main className="atlas-brand min-h-screen bg-[linear-gradient(180deg,#ffffff_0%,#ffffff_7rem,#eef6fa_17rem,#eef6fa_100%)] pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pt-24 text-[#001d2e] sm:pt-28 xl:pb-16">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(productSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
-
-      <section className="relative mx-4 overflow-hidden rounded-[1.3rem] border border-[#0043f3]/25 bg-[linear-gradient(120deg,#001d2e_0%,#073584_58%,#0043f3_100%)] px-4 py-4 text-white shadow-sm sm:mx-6 sm:rounded-[1.6rem] sm:px-6 sm:py-5 lg:mx-8">
-        <div className="pointer-events-none absolute -right-24 -top-36 h-72 w-72 rotate-45 border-[28px] border-white/[0.07]" />
-        <div className="relative mx-auto flex max-w-7xl flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-3xl">
-            <div className="mb-2 flex items-center gap-3 sm:mb-4">
-              <Image src="/atlas/atlas-logo-horizontal-light.png" alt="Atlas by Smart Steel" width={240} height={48} className="h-6 max-w-[190px] object-contain object-left sm:h-8 sm:max-w-none" priority />
-              <span className="hidden h-7 w-px bg-white/20 sm:block" />
-              <p className="hidden text-[10px] font-semibold uppercase tracking-[0.24em] text-white/65 sm:block">Live configuration</p>
-            </div>
-            <p className="hidden text-[11px] font-semibold uppercase tracking-[0.26em] text-[#c1d9e5] sm:block">Atlas ground mount estimator</p>
-            <h1 className="text-xl font-semibold tracking-tight text-white sm:mt-2 sm:text-3xl lg:text-[2rem]">Solar ground mount structures in South Africa</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/70">Plan an array on open land. Set the panel count, inspect the indicative steel structure in 3D and check the structure-only budget. Panels, electrical systems and site-specific foundations are separate.</p>
-          </div>
-          <div className="hidden flex-wrap gap-2 sm:flex lg:max-w-[460px] lg:justify-end">
-            {["Interactive 3D preview", "Budget guide excl. VAT", "ZAM steel system"].map((item) => (
-              <span key={item} className="rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/75 backdrop-blur">{item}</span>
-            ))}
-          </div>
-        </div>
-      </section>
 
       <GroundMountEstimatorClient variant="workspace" />
 

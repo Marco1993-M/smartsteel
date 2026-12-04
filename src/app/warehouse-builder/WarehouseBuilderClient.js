@@ -6,6 +6,7 @@ import BuilderSelect from "../../components/warehouse-builder/BuilderSelect"
 import { Dialog } from "@headlessui/react"
 import { warehouseReviewErrors } from "../../lib/warehouseReviewForm.mjs"
 import { ATLAS_SHOWCASE_OFFER, SHOWCASE_PHOTOGRAPHY_LABELS, showcaseOfferOpen } from "../../lib/atlasShowcaseOffer.mjs"
+import { AtlasBuilderContactOption, AtlasBuilderHeader, AtlasBuilderMobileQuote, AtlasBuilderQuoteButton } from "../../components/warehouse-builder/AtlasBuilderChrome"
 import AtlasShowcaseOffer, { AtlasShowcaseOfferTrigger } from "../../components/warehouse-builder/AtlasShowcaseOffer"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useSearchParams } from "next/navigation"
@@ -827,7 +828,7 @@ export default function WarehouseBuilderClient() {
     window.setTimeout(() => setSaveStatus(""), 2400)
   }
 
-  const getWhatsAppDesignUrl = () => {
+  const getWhatsAppDesignUrl = (reference) => {
     const shareUrl = buildShareableBuilderUrl(shareableConfiguration)
     const message = [
       "Hi Smart Steel, I would like help with this warehouse design:",
@@ -835,14 +836,15 @@ export default function WarehouseBuilderClient() {
       `Budget guide excl. VAT: ${formatCurrency(budgetValue)}`,
       ...(isAtlasWarehouse ? [`Atlas SKU: ${estimate.meta.sku}`] : []),
       `Design reference: ${designReference}`,
+      `Enquiry reference: ${reference}`,
       shareUrl,
     ].join("\n")
 
     return `https://wa.me/${SMART_STEEL_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
   }
 
-  const openWhatsAppDesign = (pendingWindow = null) => {
-    const whatsappUrl = getWhatsAppDesignUrl()
+  const openWhatsAppDesign = (reference, pendingWindow = null) => {
+    const whatsappUrl = getWhatsAppDesignUrl(reference)
     if (pendingWindow && !pendingWindow.closed) pendingWindow.location.href = whatsappUrl
     else {
       const whatsappWindow = window.open(whatsappUrl, "_blank", "noopener,noreferrer")
@@ -856,7 +858,9 @@ export default function WarehouseBuilderClient() {
 
   const handleWhatsAppDesign = () => {
     if (submitted) {
-      openWhatsAppDesign()
+      const reference = submissionResult?.reference || submissionResult?.lead?.id
+      if (reference) openWhatsAppDesign(reference)
+      else setShowLeadForm(true)
       return
     }
 
@@ -1042,7 +1046,11 @@ export default function WarehouseBuilderClient() {
       setSubmissionResult(payload)
       setSubmitted(true)
       setLeadForm({ name: "", lastName: "", email: "", phone: "" })
-      if (submissionIntent === "whatsapp") openWhatsAppDesign(pendingWhatsAppWindow)
+      if (submissionIntent === "whatsapp") {
+        const reference = payload.reference || payload.lead?.id
+        if (reference) openWhatsAppDesign(reference, pendingWhatsAppWindow)
+        else pendingWhatsAppWindow?.close()
+      }
       trackBuilderEvent("warehouse_builder_enquiry_submitted", {
         system: isAtlasWarehouse ? "atlas" : "lsf",
         value: budgetValue,
@@ -1180,6 +1188,13 @@ export default function WarehouseBuilderClient() {
   const reviewCtaLabel = "Get my quote"
 
 
+  const openQuote = () => {
+    setApplyingForShowcase(false)
+    setSubmissionIntent("review")
+    setShowLeadForm(true)
+    trackBuilderEvent("warehouse_builder_review_opened", { system: isAtlasWarehouse ? "atlas" : "lsf" })
+  }
+
   return (
     <main
       className={`min-h-screen overflow-x-hidden px-4 pt-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] transition-colors duration-500 sm:px-6 sm:pt-10 lg:px-8 xl:pb-10 ${
@@ -1193,23 +1208,7 @@ export default function WarehouseBuilderClient() {
       }}
     >
       <div className="mx-auto min-w-0 max-w-[1540px]">
-        <header className="relative z-30 flex items-center justify-between gap-4 border-b border-slate-200 pb-4 pt-2 after:absolute after:-bottom-px after:left-0 after:h-0.5 after:w-10 after:rounded-full after:bg-[var(--builder-accent)] xl:sticky xl:top-3 xl:backdrop-blur">
-          <div className="flex min-w-0 flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-4">
-            <Image
-              src={isAtlasWarehouse ? "/atlas/atlas-logo-horizontal-dark.png" : builderTheme.logo}
-              alt={builderTheme.name}
-              width={isAtlasWarehouse ? 240 : 150}
-              height={48}
-              className={isAtlasWarehouse ? "h-6 w-auto shrink-0 object-contain sm:h-7" : "hidden h-7 w-auto shrink-0 rounded bg-slate-950 px-2 object-contain 2xl:block"}
-              priority
-            />
-            <div className="min-w-0 sm:border-l sm:border-slate-200 sm:pl-4">
-              <h1 className="text-xl font-bold leading-tight tracking-tight text-[#001d2e] sm:text-2xl">
-                {builderTheme.title}
-              </h1>
-              <p className="mt-1 text-xs font-medium tabular-nums text-slate-600">{config.width}m × {config.length}m × {config.wallHeight}m</p>
-            </div>
-          </div>
+        <AtlasBuilderHeader sticky title={builderTheme.title} summary={`${config.width}m × ${config.length}m × ${config.wallHeight}m`}>
           <div className="hidden shrink-0 border-l border-slate-200 pl-4 xl:block">
             <p className="text-xs font-medium text-slate-600">Live guide excl. VAT</p>
             <p className="text-lg font-bold tabular-nums text-[#001d2e]">{formatCurrency(budgetValue)}</p>
@@ -1219,20 +1218,9 @@ export default function WarehouseBuilderClient() {
             <button type="button" onClick={handleSaveDesign} className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50">
               {saveStatus || "Share design link"}
             </button>
-            <button
-              type="button"
-              onClick={() => {
-                setApplyingForShowcase(false)
-                setSubmissionIntent("review")
-                setShowLeadForm(true)
-                trackBuilderEvent("warehouse_builder_review_opened", { system: isAtlasWarehouse ? "atlas" : "lsf" })
-              }}
-              className="rounded-xl bg-[var(--builder-accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-90"
-            >
-              Get my quote
-            </button>
+            <AtlasBuilderQuoteButton onClick={openQuote} />
           </div>
-        </header>
+        </AtlasBuilderHeader>
 
 
         <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[440px_minmax(0,1.4fr)] xl:items-start">
@@ -1882,7 +1870,7 @@ export default function WarehouseBuilderClient() {
                 </div>
                 <h3 className="mt-5 text-xl font-semibold text-slate-950">Request received</h3>
                 <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">{applyingForShowcase ? "Your Showcase Offer application and warehouse configuration have been received for assessment. We’ll contact you to discuss eligibility. No discount has been applied and no place has been reserved." : "We have your complete warehouse design and project context. The Smart Steel team can now review it and follow up with the right next step."}</p>
-                {submissionIntent === "whatsapp" ? <p className="mx-auto mt-3 max-w-md text-sm font-semibold text-emerald-700">Your WhatsApp conversation has opened with the design details ready to send.</p> : null}
+                {submissionIntent === "whatsapp" && (submissionResult?.reference || submissionResult?.lead?.id) ? <p className="mx-auto mt-3 max-w-md text-sm font-semibold text-emerald-700">Your WhatsApp conversation has opened with the design details ready to send.</p> : null}
                 {submissionResult?.confirmationEmailSent ? (
                   <p className="mx-auto mt-3 max-w-md text-sm font-semibold text-emerald-700">Your configuration summary is on its way to your inbox.</p>
                 ) : null}
@@ -1893,6 +1881,16 @@ export default function WarehouseBuilderClient() {
               </div>
             ) : (
               <form ref={reviewFormRef} noValidate onInput={trackReviewStart} onChange={trackReviewStart} onSubmit={handleSubmit} className="space-y-5 p-5 sm:p-7">
+                {!applyingForShowcase ? (
+                  <AtlasBuilderContactOption
+                    isWhatsApp={submissionIntent === "whatsapp"}
+                    disabled={submitting}
+                    onSwitch={() => {
+                      setSubmissionIntent(current => current === "whatsapp" ? "review" : "whatsapp")
+                      setSubmitError("")
+                    }}
+                  />
+                ) : null}
                 {submitError && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm leading-6 text-red-700">{submitError}</div>}
                 {applyingForShowcase && <div className="rounded-xl border border-blue-100 bg-blue-50 p-3 text-xs leading-5 text-blue-900"><strong>Atlas Showcase Offer · Project assessment</strong><p>We’ll review your project before confirming eligibility. Applying does not reserve a place or change your supply price. Photography access and marketing usage will be agreed separately.</p></div>}
                 <section aria-labelledby="review-contact-heading"><div className="mb-3 flex items-center justify-between gap-2"><h3 id="review-contact-heading" className="text-sm font-semibold text-[#001d2e]">Your details</h3><p className="text-xs text-slate-500">* Required</p></div><div className="grid gap-4 sm:grid-cols-2">
@@ -1925,30 +1923,11 @@ export default function WarehouseBuilderClient() {
        </Dialog>
       ) : null}
       {!showLeadForm && !showShowcaseOffer ? (
-        <div className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] z-50 xl:hidden">
-          <div className="mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white/95 p-2.5 pl-4 shadow-[0_20px_55px_-20px_rgba(15,23,42,0.5)] backdrop-blur">
-            <div className="min-w-0">
-              <p aria-live="polite" className="text-sm font-semibold text-slate-950">{formatCurrency(budgetValue)} <span className="text-[9px] uppercase tracking-[0.08em] text-slate-400">excl. VAT</span></p>
-              {!isCullinanReferral && offerAvailable && isAtlasWarehouse ? (
-                <AtlasShowcaseOfferTrigger compact onClick={() => setShowShowcaseOffer(true)} />
-              ) : (
-                <p className="truncate text-[11px] text-slate-500">{mobileSceneSummary}</p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setApplyingForShowcase(false)
-                setSubmissionIntent("review")
-                setShowLeadForm(true)
-                trackBuilderEvent("warehouse_builder_review_opened", { system: isAtlasWarehouse ? "atlas" : "lsf" })
-              }}
-              className="min-h-11 shrink-0 rounded-xl bg-[var(--builder-accent)] px-3 py-2 text-xs font-semibold text-white sm:px-4"
-            >
-              Get my quote
-            </button>
-          </div>
-        </div>
+        <AtlasBuilderMobileQuote price={formatCurrency(budgetValue)} summary={mobileSceneSummary} onQuote={openQuote}>
+          {!isCullinanReferral && offerAvailable && isAtlasWarehouse ? (
+            <AtlasShowcaseOfferTrigger compact onClick={() => setShowShowcaseOffer(true)} />
+          ) : null}
+        </AtlasBuilderMobileQuote>
       ) : null}
     </main>
   )

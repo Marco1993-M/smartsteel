@@ -4,6 +4,7 @@ import { GROUND_MOUNT_PANEL_OPTIONS, GROUND_MOUNT_MAX_RUNS } from "../../../lib/
 import dynamic from "next/dynamic"
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
+import { AtlasBuilderContactOption, AtlasBuilderDesktopQuote, AtlasBuilderHeader, AtlasBuilderMobileQuote } from "../../../components/warehouse-builder/AtlasBuilderChrome"
 import {
   calculateSolarEstimate,
   getGroundMountLayout,
@@ -121,6 +122,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
     phone: "",
     notes: "",
   })
+  const [contactChannel, setContactChannel] = useState("quote")
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState("")
   const [submitSuccess, setSubmitSuccess] = useState("")
@@ -174,9 +176,9 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
     trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.pricingDisplayed, { product: "Atlas Solar Ground Mount" })
     trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.leadFormViewed, {
       product: "Atlas Solar Ground Mount",
-      channel: "quote",
+      channel: contactChannel,
     })
-  }, [currentStep])
+  }, [currentStep, contactChannel])
 
   const isHeroVariant = variant === "hero"
   const isWorkspaceVariant = variant === "workspace"
@@ -244,6 +246,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
   const goNext = () => setCurrentStep((step) => Math.min(3, step + 1))
   const goBack = () => setCurrentStep((step) => Math.max(1, step - 1))
   const resetConfiguration = () => {
+    setContactChannel("quote")
     setCurrentStep(1)
     setGroundMountRuns([{ id: "run-1", panelCount: 36 }])
     setSelectedRunId("run-1")
@@ -261,6 +264,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault()
+    if (isSubmitting) return
 
     if (!enquiryState.name.trim() || !enquiryState.email.trim() || !enquiryState.phone.trim()) {
       setSubmitError("Please add your name, email, and phone number before sending the enquiry.")
@@ -269,7 +273,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
 
     trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.submitStarted, {
       product: "Atlas Solar Ground Mount",
-      channel: "quote",
+      channel: contactChannel,
     }, { once: false })
 
     setIsSubmitting(true)
@@ -289,16 +293,15 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
           phone: enquiryState.phone.trim(),
           lead_source: "Solar Ground Mount Estimator",
           product_type: "Solar ground mount",
+          submissionChannel: contactChannel === "whatsapp" ? "WhatsApp" : "Quote form",
           estimate_request: estimate.summary.estimateRequest,
           quote_value: estimate.pricing.estimatedTotal,
           next_action:
             "Review solar ground mount estimator enquiry, confirm panel count and site location, then send the next quote step.",
-          notes: buildEstimatorNotes({
-            estimate,
-            formState,
-            enquiryNotes: enquiryState.notes,
-            runLayouts,
-          }),
+          notes: [
+            contactChannel === "whatsapp" ? "Submission channel: WhatsApp" : "",
+            buildEstimatorNotes({ estimate, formState, enquiryNotes: enquiryState.notes, runLayouts }),
+          ].filter(Boolean).join("\n"),
         }),
       })
 
@@ -308,12 +311,31 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
         throw new Error(payload?.error || "Could not save the solar ground mount enquiry.")
       }
 
+      if (contactChannel === "whatsapp" && !payload?.lead?.id) {
+        setSubmitError("Your enquiry was captured for follow-up. We couldn’t confirm a CRM reference to include in WhatsApp.")
+        return
+      }
+
       reportGroundMountLeadConversion()
       trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.submitSucceeded, {
         product: "Atlas Solar Ground Mount",
-        channel: "quote",
+        channel: contactChannel,
         value_band: estimate.pricing.estimatedTotal < 250000 ? "under_250k" : estimate.pricing.estimatedTotal < 500000 ? "250k_500k" : estimate.pricing.estimatedTotal < 1000000 ? "500k_1m" : "over_1m",
       }, { once: false, configurationId: payload?.lead?.id })
+      if (contactChannel === "whatsapp") {
+        const message = [
+          "Hi Smart Steel, I’d like help with my Atlas solar ground mount quote.",
+          layoutSummary,
+          `Guide excl. VAT: ${priceLabel}`,
+          formState.projectLocation.trim() ? `Site: ${formState.projectLocation.trim()}` : "",
+          `CRM reference: ${payload.lead.id}`,
+        ].filter(Boolean).join("\n")
+        trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.whatsappOpened, {
+          product: "Atlas Solar Ground Mount",
+        }, { once: false, configurationId: payload.lead.id })
+        window.location.assign(`https://wa.me/27828464555?text=${encodeURIComponent(message)}`)
+        return
+      }
       setSubmitSuccess(
         "Your solar ground mount enquiry has been saved. The Smart Steel team can now review it in the CRM and follow up with the next step."
       )
@@ -321,7 +343,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
       setSubmitError(error?.message || "Could not save the solar ground mount enquiry.")
       trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.submitFailed, {
         product: "Atlas Solar Ground Mount",
-        channel: "quote",
+        channel: contactChannel,
         failure_stage: "lead_api",
       }, { once: false })
     } finally {
@@ -330,38 +352,32 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
   }
 
   const continueToEnquiry = () => {
+    setContactChannel("quote")
     setCurrentStep(3)
     window.setTimeout(() => {
-      document.querySelector("#ground-mount-estimator")?.scrollIntoView({ behavior: "smooth", block: "start" })
+      document.querySelector("#ground-mount-enquiry")?.scrollIntoView({ behavior: "smooth", block: "start" })
     }, 0)
   }
 
+  const layoutSummary = `${groundMountRuns.length} run${groundMountRuns.length === 1 ? "" : "s"} · ${totalBayCount} bays · ${totalPanelCount} panels`
+  const priceLabel = formatCurrency(estimate.pricing.estimatedTotal)
+
   return (
-    <div className={isWorkspaceVariant ? "mx-4 sm:mx-6 lg:mx-8" : ""}>
+    <div className={isWorkspaceVariant ? "mx-auto max-w-[1604px] px-4 sm:px-6 lg:px-8" : ""}>
       {isWorkspaceVariant ? (
-        <div className="sticky top-3 z-40 mt-4 hidden border border-[#001d2e]/15 bg-white/95 px-5 py-3 shadow-[0_18px_40px_-28px_rgba(0,29,46,0.85)] backdrop-blur lg:flex lg:items-center lg:justify-between lg:gap-6">
-          <div className="flex min-w-0 items-center gap-5">
-            <div className="min-w-0 border-r border-[#c1d9e5] pr-5">
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#0043f3]">Current configuration</p>
-              <p className="mt-1 truncate text-sm font-bold text-[#001d2e]">{groundMountRuns.length} run{groundMountRuns.length === 1 ? "" : "s"} · {totalBayCount} bays · {totalPanelCount} panels</p>
-            </div>
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-[#8295b3]">Guide excl. VAT</p>
-              <p className="mt-1 text-xl font-bold tracking-[-0.03em] text-[#001d2e]">{formatCurrency(estimate.pricing.estimatedTotal)}</p>
-            </div>
-          </div>
-          <button type="button" onClick={continueToEnquiry} className="shrink-0 bg-[#0043f3] px-5 py-3 text-sm font-bold text-white transition hover:bg-[#073c8d]">Continue with this estimate</button>
-        </div>
+        <AtlasBuilderHeader title="Build and price your Atlas solar ground mount" summary={layoutSummary}>
+          <AtlasBuilderDesktopQuote price={priceLabel} onQuote={continueToEnquiry} />
+        </AtlasBuilderHeader>
       ) : null}
 
     <section
       id="ground-mount-estimator"
       className={isWorkspaceVariant
-        ? "atlas-ground-mount-workspace mt-6 grid scroll-mt-24 gap-6 lg:grid-cols-12"
+        ? "atlas-ground-mount-workspace mt-4 grid scroll-mt-24 gap-6 lg:grid-cols-12"
         : isHeroVariant ? "w-full" : "mt-8 max-w-3xl"}
     >
       {isWorkspaceVariant ? (
-        <div className="min-w-0 rounded-[2rem] border border-slate-200 bg-white p-4 shadow-sm sm:p-5 lg:sticky lg:top-24 lg:col-span-7">
+        <div className="min-w-0 rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:rounded-[2rem] sm:p-5 lg:sticky lg:top-24 lg:col-span-7">
           <GroundMountPreview layouts={runLayouts} selectedRunId={selectedRunId} onSelectRun={setSelectedRunId} />
         </div>
       ) : null}
@@ -525,7 +541,15 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
           ) : null}
 
           {currentStep === 3 ? (
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+            <form id="ground-mount-enquiry" onSubmit={handleSubmit} className="mt-5 scroll-mt-24 space-y-4">
+              <div>
+                <h2 className="text-xl font-bold text-[#001d2e]">{contactChannel === "whatsapp" ? "Continue on WhatsApp" : "Request a reviewed quote"}</h2>
+                <AtlasBuilderContactOption
+                  isWhatsApp={contactChannel === "whatsapp"}
+                  disabled={isSubmitting}
+                  onSwitch={() => setContactChannel(current => current === "whatsapp" ? "quote" : "whatsapp")}
+                />
+              </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="text-sm font-semibold text-slate-700">
                   Name
@@ -600,7 +624,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
                   disabled={isSubmitting}
                   className="rounded-xl bg-[#0043f3] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#073c8d] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {isSubmitting ? "Saving enquiry..." : "Send enquiry"}
+                  {isSubmitting ? "Saving enquiry..." : contactChannel === "whatsapp" ? "Save and continue to WhatsApp" : "Send enquiry"}
                 </button>
               </div>
             </form>
@@ -659,17 +683,8 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
       </div>
     </section>
 
-      {isWorkspaceVariant ? (
-        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-[#121a20]/15 bg-white/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-12px_28px_-24px_rgba(18,26,32,0.7)] backdrop-blur lg:hidden">
-          <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0043f3]">Current guide</p>
-              <p className="mt-0.5 truncate text-lg font-semibold tracking-[-0.03em] text-[#121a20]">{formatCurrency(estimate.pricing.estimatedTotal)}<span className="ml-1 text-xs font-medium tracking-normal text-[#121a20]/55">excl. VAT</span></p>
-              <p className="truncate text-[10px] font-medium text-slate-500">{groundMountRuns.length} run{groundMountRuns.length === 1 ? "" : "s"} · {totalPanelCount} panels</p>
-            </div>
-            <button type="button" onClick={continueToEnquiry} className="shrink-0 bg-[#0043f3] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#073c8d]">Continue</button>
-          </div>
-        </div>
+      {isWorkspaceVariant && currentStep !== 3 ? (
+        <AtlasBuilderMobileQuote price={priceLabel} summary={layoutSummary} onQuote={continueToEnquiry} />
       ) : null}
     </div>
   )
