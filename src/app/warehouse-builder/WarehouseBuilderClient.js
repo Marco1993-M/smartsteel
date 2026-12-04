@@ -403,6 +403,8 @@ export default function WarehouseBuilderClient() {
   const fromHomeSizePicker = searchParams.get("entry") === "home-size-picker"
     && ATLAS_WAREHOUSE_WIDTH_OPTIONS.includes(Number(searchParams.get("width")))
     && ATLAS_WAREHOUSE_LENGTH_OPTIONS.includes(Number(searchParams.get("length")))
+  const [configurationReady, setConfigurationReady] = useState(false)
+  const builderRef = useRef(null)
   const [hasClickedPage, setHasClickedPage] = useState(false)
   useEffect(() => {
     const acknowledgeCue = () => setHasClickedPage(true)
@@ -491,13 +493,12 @@ export default function WarehouseBuilderClient() {
     WAREHOUSE_SHEETING_COLORS.find((option) => option.value === config.sheetingColor) ||
     WAREHOUSE_SHEETING_COLORS[0]
   const updateField = (field, value) => {
-    trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.configurationStarted, {
-      first_field: field,
-      product: "Atlas W-Series Warehouse",
-    })
-    trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.pricingDisplayed, {
-      product: "Atlas W-Series Warehouse",
-    })
+    if (Object.hasOwn(SHAREABLE_BUILDER_FIELDS, field) && config[field] !== value) {
+      trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.configurationStarted, {
+        first_field: field,
+        product: "Atlas W-Series Warehouse",
+      }, { dedupeKey: "explicit-edit" })
+    }
     setUndoSnapshot(getShareableConfiguration(config))
     updateStoreField(field, value)
 
@@ -551,16 +552,23 @@ export default function WarehouseBuilderClient() {
   )
 
   useEffect(() => {
+    if (!configurationReady) return
     trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.viewed, {
       product: "Atlas W-Series Warehouse",
       entry_path: fromHomeSizePicker ? "home_size_picker" : "builder_entry",
+      price_visibility_tracking: typeof IntersectionObserver !== "undefined",
     }, { configurationId: designReference })
-  }, [designReference, fromHomeSizePicker])
+    if (fromHomeSizePicker) {
+      trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.configurationStarted, {
+        product: "Atlas W-Series Warehouse",
+        start_source: "home_size_picker",
+      }, { configurationId: designReference })
+    }
+  }, [configurationReady, designReference, fromHomeSizePicker])
 
   useEffect(() => {
     if (!showLeadForm) return
     trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.configurationStarted, { product: "Atlas W-Series Warehouse", first_field: "accepted_default" }, { configurationId: designReference })
-    trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.pricingDisplayed, { product: "Atlas W-Series Warehouse" }, { configurationId: designReference })
     trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.leadFormViewed, {
       product: "Atlas W-Series Warehouse",
       channel: submissionIntent,
@@ -629,6 +637,7 @@ export default function WarehouseBuilderClient() {
       } catch {
         window.localStorage.removeItem(WAREHOUSE_BUILDER_AUTOSAVE_KEY)
       }
+      setConfigurationReady(true)
       return
     }
 
@@ -681,6 +690,7 @@ export default function WarehouseBuilderClient() {
       setShowLeadForm(false)
       setSubmitError("")
     }
+    setConfigurationReady(true)
   }, [searchParams, config.productType, patchFields])
 
   useEffect(() => {
@@ -727,6 +737,35 @@ export default function WarehouseBuilderClient() {
 
   const budgetValue =
     estimate.pricing.estimatedTotal ?? estimate.pricing.baseTotal ?? estimate.pricing.totalInclVat
+  useEffect(() => {
+    if (!configurationReady || !Number.isFinite(budgetValue) || budgetValue <= 0 ||
+      typeof IntersectionObserver === "undefined" || !builderRef.current) return
+
+    const prices = [...builderRef.current.querySelectorAll("[data-warehouse-guide-price]")]
+    if (showLeadForm || showShowcaseOffer) return
+    const inView = new Set()
+    const recordVisiblePrice = () => {
+      if (!inView.size || document.visibilityState !== "visible") return
+      trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.pricingDisplayed, {
+        product: "Atlas W-Series Warehouse",
+        measurement: "visible",
+      }, { configurationId: designReference, dedupeKey: "visible-price" })
+    }
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.75) inView.add(entry.target)
+        else inView.delete(entry.target)
+      }
+      recordVisiblePrice()
+    }, { threshold: 0.75 })
+    prices.forEach(price => observer.observe(price))
+    document.addEventListener("visibilitychange", recordVisiblePrice)
+    return () => {
+      observer.disconnect()
+      document.removeEventListener("visibilitychange", recordVisiblePrice)
+    }
+  }, [budgetValue, configurationReady, designReference, showLeadForm, showShowcaseOffer])
+
   const atlasSheetingCoverage =
     isAtlasWarehouse
       ? estimate.sheeting?.totalSheetingArea ?? estimate.sheeting?.roofSheetingArea ?? 0
@@ -1197,6 +1236,7 @@ export default function WarehouseBuilderClient() {
 
   return (
     <main
+      ref={builderRef}
       className={`min-h-screen overflow-x-hidden px-4 pt-8 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] transition-colors duration-500 sm:px-6 sm:pt-10 lg:px-8 xl:pb-10 ${
         isAtlasWarehouse
           ? "bg-[linear-gradient(180deg,#ffffff_0%,#eef6fa_24%,#ffffff_48%,#edf2f6_100%)]"
@@ -1211,7 +1251,7 @@ export default function WarehouseBuilderClient() {
         <AtlasBuilderHeader sticky title={builderTheme.title} summary={`${config.width}m × ${config.length}m × ${config.wallHeight}m`}>
           <div className="hidden shrink-0 border-l border-slate-200 pl-4 xl:block">
             <p className="text-xs font-medium text-slate-600">Live guide excl. VAT</p>
-            <p className="text-lg font-bold tabular-nums text-[#001d2e]">{formatCurrency(budgetValue)}</p>
+            <p data-warehouse-guide-price className="text-lg font-bold tabular-nums text-[#001d2e]">{formatCurrency(budgetValue)}</p>
           </div>
           <div className="hidden shrink-0 items-center gap-2 xl:flex">
             {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} />}
@@ -1751,7 +1791,7 @@ export default function WarehouseBuilderClient() {
                 <p className="mt-2 text-sm leading-6 text-slate-600">{config.wallHeight}m eave height · {config.width * config.length} m² floor area · {isAtlasWarehouse ? gableModeLabel : enclosureLabel}</p>
                 <div className="mt-6 border-t border-[#dce6ed] pt-5">
                   <p className="text-xs font-semibold text-slate-600">Estimated supply-only price · excl. VAT</p>
-                  <p className={`mt-2 text-4xl font-semibold tracking-tight transition sm:text-5xl ${budgetPulse ? "scale-[1.015]" : "scale-100"}`}>{formatCurrency(budgetValue)}</p>
+                  <p data-warehouse-guide-price className={`mt-2 text-4xl font-semibold tracking-tight transition sm:text-5xl ${budgetPulse ? "scale-[1.015]" : "scale-100"}`}>{formatCurrency(budgetValue)}</p>
                   {budgetDelta !== 0 ? <p aria-live="polite" className={`mt-2 text-xs ${priceChangeTone}`}>{priceChangeLabel}</p> : null}
                   <p className="mt-3 text-sm leading-6 text-slate-600">Supply estimate for these selections. Final scope and price confirmed in your quote.</p>
                   {!isCullinanReferral && offerAvailable && isAtlasWarehouse && <div className="mt-4 hidden xl:block"><AtlasShowcaseOfferTrigger onClick={() => setShowShowcaseOffer(true)} /></div>}
@@ -1923,7 +1963,7 @@ export default function WarehouseBuilderClient() {
        </Dialog>
       ) : null}
       {!showLeadForm && !showShowcaseOffer ? (
-        <AtlasBuilderMobileQuote price={formatCurrency(budgetValue)} summary={mobileSceneSummary} onQuote={openQuote}>
+        <AtlasBuilderMobileQuote trackWarehousePrice price={formatCurrency(budgetValue)} summary={mobileSceneSummary} onQuote={openQuote}>
           {!isCullinanReferral && offerAvailable && isAtlasWarehouse ? (
             <AtlasShowcaseOfferTrigger compact onClick={() => setShowShowcaseOffer(true)} />
           ) : null}
