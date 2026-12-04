@@ -194,12 +194,19 @@ function buildBuilderFunnelPeriod(records, start, end) {
       return { key, label, value, rate: percentage(value, viewed) }
     })
     const countJourneys = (name) => new Set(events.filter((event) => event.event_name === name).map((event) => event.journey_id)).size
-    // configuration_started is emitted once per journey, including when the visitor opens the quote form with the current layout.
+    // Warehouse journeys can record an edit after an earlier start with the existing configuration.
     const editStarts = new Set(events.filter(event =>
       event.event_name === "configuration_started" &&
       typeof event.properties?.first_field === "string" &&
       event.properties.first_field.trim() &&
       event.properties.first_field !== "accepted_default"
+    ).map(event => event.journey_id)).size
+    const priceTrackedJourneys = new Set(events.filter(event =>
+      event.event_name === "builder_viewed" && event.properties?.price_visibility_tracking === true
+    ).map(event => event.journey_id))
+    const priceSeen = new Set(events.filter(event =>
+      event.event_name === "pricing_displayed" && event.properties?.measurement === "visible" &&
+      priceTrackedJourneys.has(event.journey_id)
     ).map(event => event.journey_id)).size
     const blockers = new Map()
     for (const event of events) {
@@ -211,6 +218,9 @@ function buildBuilderFunnelPeriod(records, start, end) {
     return {
       editStarts,
       editStartRate: percentage(editStarts, viewed),
+      priceTrackedViews: priceTrackedJourneys.size,
+      priceSeen,
+      priceSeenRate: priceTrackedJourneys.size ? percentage(priceSeen, priceTrackedJourneys.size) : null,
       formStarts: countJourneys("lead_form_started"),
       blockedJourneys: countJourneys("lead_validation_blocked"),
       submittedJourneys: countJourneys("lead_submit_started"),
