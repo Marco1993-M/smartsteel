@@ -1058,7 +1058,6 @@ export default function WarehouseBuilderScene(props) {
         <OrbitControls
           ref={controlsRef}
           enableDamping={!printReady && !reduceMotion}
-          dampingFactor={0.38}
           enablePan={!printReady}
           onStart={() => {
             manualCameraRef.current = true
