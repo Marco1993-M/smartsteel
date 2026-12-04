@@ -36,27 +36,37 @@ function PerformanceTable({ rows, label }) {
   </section>
 }
 
-function BuilderDeviceBreakdown({ builders }) {
+function BuilderDeviceBreakdown({ builders, warehouseEntries = [] }) {
   const [selected, setSelected] = useState('warehouse')
+  const [entryKey, setEntryKey] = useState('all')
   const builder = builders.find((item) => item.key === selected) ?? builders[0]
-  const devices = builder?.devices ?? []
   const showFormDetail = builder?.key === 'warehouse'
+  const entry = showFormDetail && warehouseEntries.find(item => item.key === entryKey)
+  const devices = (entry ? entry.devices : builder?.devices) ?? []
   const fieldLabels = {
     name: 'First name', email: 'Email', phone: 'Phone', projectStage: 'Project stage',
     location: 'Site location', projectUse: 'Project use', photographyPreference: 'Photography preference',
   }
   return <section className={panel}>
     <Heading eyebrow="Device breakdown" title="How visitors progress by device"
-      detail="Device is based on browser width at the first recorded view in this period. Rates use journeys viewed in the selected period. Small counts can swing percentages."
-      aside={<label className="text-xs text-slate-500">Builder
-        <select className="ml-2 rounded-lg border border-slate-200 p-2 text-slate-800" value={builder?.key ?? ''} onChange={(event) => setSelected(event.target.value)}>
-          {builders.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
-        </select>
-      </label>} />
+      detail="Compare the share of viewed journeys that started by editing, opened the quote form, or successfully sent an enquiry. Device is based on browser width at the first recorded view. Small counts can swing percentages."
+      aside={<div className="flex flex-wrap gap-3">
+        <label className="text-xs text-slate-500">Builder
+          <select className="ml-2 rounded-lg border border-slate-200 p-2 text-slate-800" value={builder?.key ?? ''} onChange={(event) => setSelected(event.target.value)}>
+            {builders.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>
+        </label>
+        {showFormDetail && warehouseEntries.some(item => item.devices) && <label className="text-xs text-slate-500">Entry path
+          <select className="ml-2 rounded-lg border border-slate-200 p-2 text-slate-800" value={entryKey} onChange={(event) => setEntryKey(event.target.value)}>
+            <option value="all">All entry paths</option>
+            {warehouseEntries.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>
+        </label>}
+      </div>} />
     {!devices.length ? <Empty>No device journeys for this builder in the selected period.</Empty> :
       <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
         <thead className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
-          <tr>{['Device', 'Views', 'Configuration started', 'Form reached', ...(showFormDetail ? ['Form started', 'Blocked', 'Submitted', 'Fields flagged'] : []), 'Leads', 'View → lead'].map((label) => <th key={label} scope="col" className="px-3 py-3 first:pl-0">{label}</th>)}</tr>
+          <tr>{['Device', 'Views', 'Configuration started', 'Started by editing', 'Quote form opened', ...(showFormDetail ? ['Form started', 'Blocked', 'Send attempted', 'Fields flagged'] : []), 'Leads', 'View → lead'].map((label) => <th key={label} scope="col" className="px-3 py-3 first:pl-0">{label}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100">{devices.map((row) => {
           const stages = Object.fromEntries(row.stages.map((stage) => [stage.key, stage]))
@@ -66,6 +76,7 @@ function BuilderDeviceBreakdown({ builders }) {
             <th scope="row" className="py-4 pr-3 font-semibold capitalize">{row.device}</th>
             <td className="px-3">{formatNumber(row.journeys)}</td>
             <td className="px-3">{started ? <>{formatNumber(started.value)} <span className="text-slate-500">({percent(started.rate)})</span></> : "—"}</td>
+            <td className="px-3">{row.editStarts == null ? '—' : <>{formatNumber(row.editStarts)} <span className="text-slate-500">({percent(row.editStartRate)})</span></>}</td>
             <td className="px-3">{formatNumber(form?.value ?? 0)} <span className="text-slate-500">({percent(form?.rate ?? 0)})</span></td>
             {showFormDetail && <>
               <td className="px-3">{row.formStarts ?? '—'}</td>
@@ -82,7 +93,8 @@ function BuilderDeviceBreakdown({ builders }) {
           </tr>
         })}</tbody>
       </table></div>}
-    {showFormDetail && <p className="mt-4 text-xs leading-5 text-slate-500">Form starts and validation are counted from the tracking update onward. Blocked counts unique journeys, including visitors who later submitted. A journey can flag more than one field. Submitted counts journeys that passed validation and attempted to send.</p>}
+    <p className="mt-4 text-xs leading-5 text-slate-500">“Started by editing” counts journeys whose first recorded start was a configuration change. Opening the quote form with the current layout also counts as a configuration start. Later edits are outside this metric.</p>
+    {showFormDetail && <p className="mt-2 text-xs leading-5 text-slate-500">Form starts and validation are counted from the tracking update onward. Blocked counts unique journeys, including visitors who later submitted. A journey can flag more than one field. Send attempted counts journeys that passed validation and attempted to send. Leads counts successful submissions.</p>}
   </section>
 }
 
@@ -142,7 +154,7 @@ function BuilderFunnel({ data }) {
           </table>
         </div>
       </section>}
-      <BuilderDeviceBreakdown builders={data.builders} />
+      <BuilderDeviceBreakdown builders={data.builders} warehouseEntries={data.warehouseEntries} />
     </>}
   </div>
 }
@@ -286,15 +298,17 @@ function exportPerformance(data, tab) {
         const stages = Object.fromEntries(record.stages.map(stage => [stage.key, stage]))
         const started = stages.configuration_started
         const form = stages.lead_form_viewed
-        return [record.journeys, started?.value, started?.rate, stages.pricing_displayed?.value,
+        return [record.journeys, started?.value, started?.rate, record.editStarts, record.editStartRate, stages.pricing_displayed?.value,
           form?.value, form?.rate, stages.lead_submit_succeeded?.value, record.conversionRate, record.submissionFailures]
       }
-      const columns = ['Views', 'Configuration started', 'View to start (%)', 'Pricing displayed',
+      const columns = ['Views', 'Configuration started', 'View to start (%)', 'Started by editing', 'View to edit start (%)', 'Pricing displayed',
         'Form reached', 'View to form (%)', 'Leads', 'View to lead (%)', 'Submission failures']
       section('Builder comparison', ['Builder', ...columns], funnel.builders.map(builder => [builder.label, ...counts(builder)]))
       if (funnel.warehouseEntries?.length) {
         section('Warehouse entry paths', ['Entry path', ...columns], funnel.warehouseEntries.map(entry => [entry.label, ...counts(entry)]))
         rows.push(['Entry path note', 'Untagged journeys include views recorded before entry-path tracking.'])
+        section('Warehouse entry paths by device', ['Entry path', 'Device', ...columns],
+          funnel.warehouseEntries.flatMap(entry => (entry.devices || []).map(device => [entry.label, device.device, ...counts(device)])))
       }
       section('Device breakdown', ['Builder', 'Device', ...columns, 'Form started', 'Blocked journeys', 'Submitted journeys'],
         funnel.builders.flatMap(builder => (builder.devices || []).map(device => [
