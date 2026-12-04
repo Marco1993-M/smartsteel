@@ -49,7 +49,7 @@ function BuilderDeviceBreakdown({ builders, warehouseEntries = [] }) {
   }
   return <section className={panel}>
     <Heading eyebrow="Device breakdown" title="How visitors progress by device"
-      detail="Compare the share of viewed journeys that started by editing, opened the quote form, or successfully sent an enquiry. Device is based on browser width at the first recorded view. Small counts can swing percentages."
+      detail="Compare the share of viewed journeys that edited the configuration, opened the quote form, or successfully sent an enquiry. Device is based on browser width at the first recorded view. Small counts can swing percentages."
       aside={<div className="flex flex-wrap gap-3">
         <label className="text-xs text-slate-500">Builder
           <select className="ml-2 rounded-lg border border-slate-200 p-2 text-slate-800" value={builder?.key ?? ''} onChange={(event) => setSelected(event.target.value)}>
@@ -66,7 +66,7 @@ function BuilderDeviceBreakdown({ builders, warehouseEntries = [] }) {
     {!devices.length ? <Empty>No device journeys for this builder in the selected period.</Empty> :
       <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
         <thead className="border-b border-slate-200 text-[10px] uppercase tracking-wider text-slate-500">
-          <tr>{['Device', 'Views', 'Configuration started', 'Started by editing', 'Quote form opened', ...(showFormDetail ? ['Form started', 'Blocked', 'Send attempted', 'Fields flagged'] : []), 'Leads', 'View → lead'].map((label) => <th key={label} scope="col" className="px-3 py-3 first:pl-0">{label}</th>)}</tr>
+          <tr>{['Device', 'Views', 'Configuration started', 'Edited configuration', ...(showFormDetail ? ['Guide price in view'] : []), 'Quote form opened', ...(showFormDetail ? ['Form started', 'Blocked', 'Send attempted', 'Fields flagged'] : []), 'Leads', 'View → lead'].map((label) => <th key={label} scope="col" className="px-3 py-3 first:pl-0">{label}</th>)}</tr>
         </thead>
         <tbody className="divide-y divide-slate-100">{devices.map((row) => {
           const stages = Object.fromEntries(row.stages.map((stage) => [stage.key, stage]))
@@ -77,6 +77,9 @@ function BuilderDeviceBreakdown({ builders, warehouseEntries = [] }) {
             <td className="px-3">{formatNumber(row.journeys)}</td>
             <td className="px-3">{started ? <>{formatNumber(started.value)} <span className="text-slate-500">({percent(started.rate)})</span></> : "—"}</td>
             <td className="px-3">{row.editStarts == null ? '—' : <>{formatNumber(row.editStarts)} <span className="text-slate-500">({percent(row.editStartRate)})</span></>}</td>
+            {showFormDetail && <td className="px-3">{row.priceTrackedViews ? <>
+              {formatNumber(row.priceSeen)}/{formatNumber(row.priceTrackedViews)} <span className="text-slate-500">({percent(row.priceSeenRate)})</span>
+            </> : '—'}</td>}
             <td className="px-3">{formatNumber(form?.value ?? 0)} <span className="text-slate-500">({percent(form?.rate ?? 0)})</span></td>
             {showFormDetail && <>
               <td className="px-3">{row.formStarts ?? '—'}</td>
@@ -93,8 +96,8 @@ function BuilderDeviceBreakdown({ builders, warehouseEntries = [] }) {
           </tr>
         })}</tbody>
       </table></div>}
-    <p className="mt-4 text-xs leading-5 text-slate-500">“Started by editing” counts journeys whose first recorded start was a configuration change. Opening the quote form with the current layout also counts as a configuration start. Later edits are outside this metric.</p>
-    {showFormDetail && <p className="mt-2 text-xs leading-5 text-slate-500">Form starts and validation are counted from the tracking update onward. Blocked counts unique journeys, including visitors who later submitted. A journey can flag more than one field. Send attempted counts journeys that passed validation and attempted to send. Leads counts successful submissions.</p>}
+    <p className="mt-4 text-xs leading-5 text-slate-500">A start can include opening the quote form with the current layout. New warehouse tracking also counts confirmed homepage sizes as starts and records the first edit even if it comes later. Older data and the solar builders count edits when they were the first recorded start.</p>
+    {showFormDetail && <p className="mt-2 text-xs leading-5 text-slate-500">Guide price in view uses only journeys recorded with viewport tracking. Form starts and validation are counted from their tracking update onward. Blocked counts unique journeys, including visitors who later submitted. A journey can flag more than one field. Send attempted counts journeys that passed validation and attempted to send. Leads counts successful submissions.</p>}
   </section>
 }
 
@@ -112,12 +115,10 @@ function BuilderFunnel({ data }) {
 
     {!hasData ? <section className={panel}><Heading eyebrow="Collection started" title="Waiting for the first complete journeys" detail="Events will appear here as visitors use the three builders." /><Empty>The tracker is connected. Select a later reporting period after production traffic begins flowing.</Empty></section> : <>
       <section className={panel}>
-        <Heading eyebrow="All builders · unique journeys" title="From builder visit to enquiry" detail="Each stage counts a journey once. Rates use builder views as the baseline, so repeated interactions do not inflate progress." />
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{data.stages.map((stage, index) => {
-          const previousValue = index === 0 ? stage.value : data.stages[index - 1].value
-          const stepRate = index === 0 ? 100 : previousValue > 0 ? Math.round(stage.value / previousValue * 1000) / 10 : 0
+        <Heading eyebrow="All builders · unique journeys" title="From builder visit to enquiry" detail="Each stage counts a journey once and uses builder views as the baseline. A guide price can be visible before a configuration start. The device breakdown shows viewport-based pricing separately for Atlas Warehouse." />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{data.stages.map(stage => {
           return <div key={stage.key} className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
-            <div className="mb-3 flex flex-col items-start gap-2 text-sm"><span className="font-semibold text-slate-700">{stage.label}</span><span className="tabular-nums text-slate-500"><strong className="text-slate-950">{formatNumber(stage.value)}</strong> · {percent(stage.rate)} of views{index ? ` · ${percent(stepRate)} from prior stage` : ''}</span></div>
+            <div className="mb-3 flex flex-col items-start gap-2 text-sm"><span className="font-semibold text-slate-700">{stage.label}</span><span className="tabular-nums text-slate-500"><strong className="text-slate-950">{formatNumber(stage.value)}</strong> · {percent(stage.rate)} of views</span></div>
             <div className="h-3 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-[#0043f3] transition-[width]" style={{ width: `${Math.min(100, stage.rate)}%` }} /></div>
           </div>
         })}</div>
@@ -288,20 +289,19 @@ function exportPerformance(data, tab) {
         ['Unique builder journeys', funnel.journeys], ['View to lead (%)', funnel.conversionRate],
         ['WhatsApp handoffs', funnel.whatsappHandoffs], ['Submission failures', funnel.submissionFailures],
       ])
-      section('Journey stages', ['Stage', 'Journeys', 'Share of views (%)', 'Ratio to prior stage (%)'],
-        funnel.stages.map((stage, index) => {
-          const prior = funnel.stages[index - 1]?.value
-          return [stage.label, stage.value, stage.rate, prior ? Math.round(stage.value / prior * 1000) / 10 : null]
-        }))
+      section('Journey stages', ['Stage', 'Journeys', 'Share of views (%)'],
+        funnel.stages.map(stage => [stage.label, stage.value, stage.rate]))
 
       const counts = record => {
         const stages = Object.fromEntries(record.stages.map(stage => [stage.key, stage]))
         const started = stages.configuration_started
         const form = stages.lead_form_viewed
         return [record.journeys, started?.value, started?.rate, record.editStarts, record.editStartRate, stages.pricing_displayed?.value,
+          record.priceTrackedViews, record.priceTrackedViews ? record.priceSeen : null, record.priceSeenRate,
           form?.value, form?.rate, stages.lead_submit_succeeded?.value, record.conversionRate, record.submissionFailures]
       }
-      const columns = ['Views', 'Configuration started', 'View to start (%)', 'Started by editing', 'View to edit start (%)', 'Pricing displayed',
+      const columns = ['Views', 'Configuration started', 'View to start (%)', 'Edited configuration', 'View to edit (%)', 'Pricing displayed',
+        'Views with price visibility tracking', 'Guide price in view', 'View to visible price (%)',
         'Form reached', 'View to form (%)', 'Leads', 'View to lead (%)', 'Submission failures']
       section('Builder comparison', ['Builder', ...columns], funnel.builders.map(builder => [builder.label, ...counts(builder)]))
       if (funnel.warehouseEntries?.length) {
@@ -318,7 +318,7 @@ function exportPerformance(data, tab) {
       section('Warehouse validation details', ['Device', 'Field', 'Journeys'],
         (funnel.builders.find(builder => builder.key === 'warehouse')?.devices || []).flatMap(device =>
           (device.blockers || []).map(blocker => [device.device, blocker.field, blocker.journeys])))
-      rows.push(['Tracking note', 'Form starts and validation are counted from the tracking update onward. A journey can flag more than one field.'])
+      rows.push(['Tracking note', 'Guide price in view uses only journeys recorded with viewport tracking. Form starts and validation are counted from their tracking update onward. A journey can flag more than one field.'])
     }
   } else if (tab === 'pipeline' || tab === 'overview') {
     summary('Pipeline and quotes', [
