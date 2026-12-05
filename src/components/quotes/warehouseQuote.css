@@ -1,0 +1,90 @@
+.warehouse-quote{width:210mm;min-width:210mm;margin:auto;color:#001d2e;background:linear-gradient(180deg,#fff,#f4f8fb);border:1px solid #dce5ec;border-radius:32px;box-shadow:0 8px 28px #001d2e0f;font-size:14px;line-height:1.5;overflow:hidden}
+.warehouse-quote *{box-sizing:border-box}
+.warehouse-quote h1,.warehouse-quote h2,.warehouse-quote h3,.warehouse-quote p{margin:0}
+.warehouse-quote h1{font-size:36px;line-height:1.12;letter-spacing:-1.1px;font-weight:700}
+.warehouse-quote h2{font-size:21px;line-height:1.25;letter-spacing:-.4px;font-weight:700}
+.warehouse-quote h3{font-size:13px;font-weight:700;margin-bottom:7px}
+.warehouse-quote .wq-header{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:28px 32px}
+.warehouse-quote .wq-logos{display:flex;align-items:center;gap:18px;flex-shrink:0}
+.warehouse-quote .wq-atlas-logo{width:240px;height:auto}
+.warehouse-quote .wq-smartsteel-logo{width:95px;height:auto}
+.warehouse-quote .wq-logo-divider{height:42px;border-left:1px solid #dce5ec}
+.warehouse-quote .wq-reference{font-size:11px;text-align:right;overflow-wrap:anywhere}
+.warehouse-quote .wq-eyebrow{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#0043f3;margin-bottom:6px}
+.warehouse-quote .wq-hero{margin:0 20px 20px;padding:30px;border:1px solid #d8e5ef;border-radius:28px;background:linear-gradient(135deg,#eef5fa,#f8fbff)}
+.warehouse-quote .wq-hero h2{margin:16px 0 10px;font-size:18px}
+.warehouse-quote .wq-hero>p:not(.wq-eyebrow){color:#415363}
+.warehouse-quote .wq-pills{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px}
+.warehouse-quote .wq-pills span{font-size:12px;border:1px solid #d1dfeb;border-radius:999px;background:#fff;padding:6px 12px}
+.warehouse-quote .wq-hero-total{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid #d8e5ef;margin-top:20px;padding-top:14px;font-size:12px}
+.warehouse-quote .wq-hero-total strong{font-size:25px}
+.warehouse-quote .wq-panel{margin:0 20px 18px;padding:28px;border:1px solid #dce5ec;border-radius:24px;background:#fff;box-shadow:0 2px 6px #001d2e06}
+.warehouse-quote .wq-heading{display:flex;gap:14px;align-items:center;margin-bottom:20px;break-after:avoid}
+.warehouse-quote .wq-number{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:48px;height:48px;border-radius:16px;background:#edf3ff;font-size:22px;color:#0043f3;font-weight:700}
+.warehouse-quote .wq-columns{display:grid;grid-template-columns:1fr 1fr;gap:28px;font-size:12px}
+.warehouse-quote ul{padding-left:18px;margin:0;color:#415363}
+.warehouse-quote li{margin-bottom:8px}
+.warehouse-quote .wq-small{font-size:11px;color:#526171;margin-top:12px}
+.warehouse-quote .wq-specs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:22px 0}
+.warehouse-quote .wq-specs>div{padding:12px;border-radius:14px;background:#f3f7fa;break-inside:avoid}
+.warehouse-quote .wq-specs span{font-size:11px;color:#526171;display:block}
+.warehouse-quote .wq-specs strong{font-size:12px;display:block;margin-top:5px;overflow-wrap:anywhere}
+.warehouse-quote .wq-plan{height:125mm;display:flex;align-items:center;justify-content:center;padding:12px;border:1px solid #dce5ec;border-radius:20px;margin-top:18px}
+.warehouse-quote .wq-plan-with-elevations{height:90mm}
+.warehouse-quote .wq-elevations{margin-top:16px;break-inside:avoid}
+.warehouse-quote .wq-table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px}
+.warehouse-quote .wq-table th,.warehouse-quote .wq-table td{padding:12px 8px;border-bottom:1px solid #dce5ec;text-align:left;vertical-align:top}
+.warehouse-quote .wq-table th{background:#eef5fa;font-size:11px}
+.warehouse-quote .wq-table th:first-child{border-radius:12px 0 0 0}
+.warehouse-quote .wq-table th:last-child{border-radius:0 12px 0 0}
+.warehouse-quote .wq-table td:first-child{width:44%;overflow-wrap:anywhere}
+.warehouse-quote .wq-table td:nth-last-child(-n+2),.warehouse-quote .wq-table th:nth-last-child(-n+2){text-align:right;font-variant-numeric:tabular-nums}
+.warehouse-quote .wq-table small{display:block;font-size:11px;color:#526171;margin-top:5px}
+.warehouse-quote .wq-totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:center;gap:16px;margin:16px 0 0;break-inside:avoid}
+.warehouse-quote .wq-breakdown>p{display:flex;justify-content:space-between;gap:12px;font-size:12px;padding:7px 0}
+.warehouse-quote .wq-total{padding:22px;border-radius:22px;background:linear-gradient(135deg,#001d2e,#07338d);color:#fff}
+.warehouse-quote .wq-total span{font-size:12px}
+.warehouse-quote .wq-total strong{display:block;font-size:28px;margin-top:6px}
+.warehouse-quote .wq-milestones{display:flex;gap:12px;margin-top:24px;break-inside:avoid}
+.warehouse-quote .wq-milestones>div{flex:1;padding:16px;background:#f3f7fb;border:1px solid #e1e9f1;border-radius:18px}
+.warehouse-quote .wq-percent{font-size:27px;display:block;color:#0043f3;margin-bottom:6px}
+.warehouse-quote .wq-amount{font-weight:600;font-size:13px}
+.warehouse-quote .wq-notes>p{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
+.warehouse-quote .wq-journey{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;font-size:12px}
+.warehouse-quote .wq-journey>div{border-top:3px solid #0043f3;padding-top:12px}
+.warehouse-quote .wq-callout{margin-top:20px;border:1px solid #e0e8ef;border-radius:18px;background:#f3f7fb;padding:16px;font-size:12px}
+.warehouse-quote .wq-callout h3:not(:first-child){margin-top:14px}
+.warehouse-quote .wq-term{font-size:12px;margin-top:20px}
+.warehouse-quote .wq-acceptance{background:linear-gradient(120deg,#edf4ff,#f3f8fb)}
+.warehouse-quote .wq-signatures{display:grid;grid-template-columns:repeat(3,1fr);gap:24px;margin:35px 0 20px}
+.warehouse-quote .wq-signatures>div{padding-top:35px;border-top:0;border-bottom:1px solid #9aabb9;position:relative}
+.warehouse-quote .wq-signatures span{position:absolute;top:-15px;font-size:11px}
+.warehouse-quote .wq-footer{padding:12px 32px 28px;font-size:11px;color:#526171}
+.warehouse-quote .wq-company-signature{border-top:1px solid #9aabb9;margin-top:45px;padding-top:8px;width:180px}
+@media print{
+  .warehouse-quote{border:0;border-radius:0;box-shadow:none;background:#fff}
+  .warehouse-quote .wq-page{break-after:page}
+  .warehouse-quote .wq-last-page{break-after:auto}
+  .warehouse-quote .wq-panel{box-shadow:none;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+  .warehouse-quote .wq-header{padding-top:10px}
+  .warehouse-quote .wq-hero{padding:24px}
+  .warehouse-quote .wq-specs{gap:8px;margin:16px 0}
+  .warehouse-quote .wq-specs>div{padding:10px}
+  .warehouse-quote .wq-panel{padding:22px}
+  .warehouse-quote .wq-drawing-page .wq-panel{break-inside:avoid}
+  .warehouse-quote .wq-table thead{display:table-header-group}
+  .warehouse-quote .wq-table tr{break-inside:avoid}
+}
+
+.warehouse-quote .wq-schedule-link{text-decoration:underline;color:#0043f3}
+.warehouse-quote #warehouse-pricing-schedule .wq-table{margin-top:16px}
+.warehouse-quote .wq-closing .wq-signatures{margin:25px 0 14px}
+.warehouse-quote .wq-closing .wq-company-signature{margin-top:24px}
+@media print{
+  .warehouse-quote .wq-closing{break-inside:avoid}
+}
+@media print{
+  .warehouse-quote .wq-pricing-page{break-after:auto}
+  .warehouse-quote #warehouse-pricing-schedule .wq-table th,
+  .warehouse-quote #warehouse-pricing-schedule .wq-table td{padding-block:8px}
+}

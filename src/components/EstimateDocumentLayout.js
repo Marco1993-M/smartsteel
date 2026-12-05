@@ -4,11 +4,15 @@ import { ESTIMATE_DELIVERY_TERMS, ESTIMATE_EXCLUSIONS, ESTIMATE_TERMS } from "..
 import { formatCurrency } from "../lib/estimates/warehouseEstimate"
 import AtlasWarehousePlan from "./atlas/AtlasWarehousePlan"
 import AtlasWarehouseGableElevations from "./atlas/AtlasWarehouseGableElevations"
+import WarehouseQuoteDocument from "./quotes/WarehouseQuoteDocument"
 
 export default function EstimateDocumentLayout({
   documentModel,
   estimate,
 }) {
+  if (documentModel.warehouseOffer) {
+    return <WarehouseQuoteDocument documentModel={documentModel} estimate={estimate} />
+  }
   const isSolarCarport = (estimate.product_type || estimate.input_data?.productType) === "Solar carport"
   const isAtlas = documentModel.isAtlas
   const isLsf = documentModel.isLsf
