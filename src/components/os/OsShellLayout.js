@@ -54,6 +54,8 @@ export default function OsShellLayout({ children }) {
   const isRolodexSection = activeSection.key === "rolodex"
   const isManufacturingSection = activeSection.key === "manufacturing"
   const isDashboard = pathname === "/os"
+  // Clip horizontal overflow without creating a scroll container for the sticky memo toolbar.
+  const shellOverflow = pathname === "/os/memos" ? "overflow-x-clip" : "overflow-x-hidden"
   const compactHeader = isDashboard || isCrmSection || isAnalyticsHome || isMemosSection || isAtlasSection || isPartnersSection || isRolodexSection || isManufacturingSection
   const compactTitles = { analytics: "Analytics", memos: "Memos", partners: "Partners", rolodex: "Rolodex", manufacturing: "Manufacturing", dashboard: "Dashboard" }
 
@@ -112,7 +114,7 @@ export default function OsShellLayout({ children }) {
   if (!user) return null
 
   return (
-    <div className="os-shell min-h-screen w-full min-w-0 max-w-[100vw] overflow-x-hidden bg-[linear-gradient(180deg,_#ffffff_0%,_#f8fafc_24%,_#eef3f7_100%)] text-slate-900">
+    <div className={`os-shell min-h-screen w-full min-w-0 max-w-[100vw] ${shellOverflow} bg-[linear-gradient(180deg,_#ffffff_0%,_#f8fafc_24%,_#eef3f7_100%)] text-slate-900`}>
       <div className={`os-shell-grid grid min-h-screen w-full min-w-0 max-w-full transition-[grid-template-columns] duration-300 ${
         sidebarCollapsed
           ? "lg:grid-cols-[84px_minmax(0,1fr)]"
@@ -218,7 +220,7 @@ export default function OsShellLayout({ children }) {
           </nav>
         </aside>
 
-        <main className="os-shell-main w-full min-w-0 max-w-full overflow-x-hidden bg-slate-50 lg:col-start-2 print:overflow-visible print:bg-white">
+        <main className={`os-shell-main w-full min-w-0 max-w-full ${shellOverflow} bg-slate-50 lg:col-start-2 print:overflow-visible print:bg-white`}>
           <div className={`os-shell-header px-4 sm:px-6 print:hidden ${compactHeader ? "relative z-20 pb-2.5 pt-[1.625rem] sm:pt-[2.125rem]" : "border-b border-slate-200 bg-white py-2.5 shadow-sm sm:py-4"}`}>
             <div className={`flex min-w-0 flex-wrap justify-between ${compactHeader ? "items-center gap-x-5 gap-y-2" : "items-start gap-4"}`}>
               <div className="min-w-0">
