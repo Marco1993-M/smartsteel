@@ -279,7 +279,7 @@ export default function EstimatorPage() {
           <p className="text-xs font-bold uppercase tracking-[0.25em] text-[#0043f3]">What your estimate covers</p>
           <h2 className="mt-3 text-3xl font-black leading-tight sm:text-4xl">A useful starting price, without hiding the next decisions.</h2>
           <p className="mt-5 text-base leading-7 text-[#526b79]">The estimator is designed to help you establish whether an Atlas warehouse fits your project and budget. It does not force uncertain delivery, installation or site assumptions into the amount.</p>
-          <Link href="/warehouses/cflc" className="mt-6 inline-flex font-black text-[#0043f3] underline decoration-[#c1d9e5] decoration-4 underline-offset-4">Explore the Atlas warehouse system</Link>
+          <Link href="/products/cflc-diy-warehouse-kits" className="mt-6 inline-flex font-black text-[#0043f3] underline decoration-[#c1d9e5] decoration-4 underline-offset-4">Explore the Atlas warehouse system</Link>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           {[

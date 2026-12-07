@@ -186,7 +186,7 @@ export default function WarehouseClient() {
               <p className="mt-5 text-sm font-semibold text-[#da1a33]">Explore LSF warehouses →</p>
             </Link>
 
-            <Link href="/warehouses/cflc" className="rounded-[1.75rem] border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
+            <Link href="/products/cflc-diy-warehouse-kits" className="rounded-[1.75rem] border border-gray-200 bg-white p-6 shadow-sm transition hover:-translate-y-0.5 hover:shadow-lg">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-[#da1a33]">CFLC warehouses</p>
               <h2 className="mt-3 text-2xl font-bold text-gray-900">The cold formed system lane</h2>
               <p className="mt-3 text-sm leading-7 text-gray-600">
@@ -431,7 +431,7 @@ export default function WarehouseClient() {
               </p>
             </Link>
             <Link
-              href="/warehouses/cflc"
+              href="/products/cflc-diy-warehouse-kits"
               className="border rounded-md p-6 hover:bg-gray-50 transition block"
             >
               <h3 className="font-semibold text-lg text-[#da1a33]">

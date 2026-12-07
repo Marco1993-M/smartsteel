@@ -149,11 +149,6 @@ const clusterLinks = [
     href: "/warehouses/lsf",
   },
   {
-    title: "Atlas warehouse systems",
-    description: "Understand how Atlas lip channel steel suits practical warehouse and cover projects.",
-    href: "/warehouses/cflc",
-  },
-  {
     title: "Atlas warehouse kits",
     description: "Browse standard-size Atlas kits if you want a simpler supply-only starting point.",
     href: "/products/cflc-diy-warehouse-kits",

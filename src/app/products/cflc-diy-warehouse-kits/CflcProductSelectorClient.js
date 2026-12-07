@@ -148,12 +148,6 @@ export default function CflcProductSelectorClient({ products }) {
             >
               Configure Atlas {selectedModel.code}
             </Link>
-            <Link
-              href="/warehouses/cflc"
-              className="inline-flex items-center justify-center border border-white/20 px-5 py-3.5 text-sm font-semibold text-[#f3f0e9] transition hover:bg-white/10"
-            >
-              View W-Series system
-            </Link>
           </div>
         </aside>
       </div>

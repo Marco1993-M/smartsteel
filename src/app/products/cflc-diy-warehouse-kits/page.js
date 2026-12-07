@@ -33,9 +33,6 @@ export default function CflcDiyWarehouseKitsPage() {
                 <Link href="#choose-model" className="bg-[#d9a441] px-6 py-3.5 text-sm font-semibold text-[#121a20] transition hover:bg-[#ebbd5f]">
                   Choose a W-Series model
                 </Link>
-                <Link href="/warehouses/cflc" className="border border-[#121a20]/20 bg-white/65 px-6 py-3.5 text-sm font-semibold text-[#121a20] transition hover:border-[#121a20] hover:bg-white">
-                  Explore the Atlas system
-                </Link>
               </div>
             </div>
 
