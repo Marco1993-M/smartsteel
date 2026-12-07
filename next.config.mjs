@@ -1,5 +1,12 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  async redirects() {
+    return [{
+      source: "/warehouses/cflc",
+      destination: "/products/cflc-diy-warehouse-kits",
+      permanent: true,
+    }];
+  },
   images: {
     qualities: [75, 85],
   },
