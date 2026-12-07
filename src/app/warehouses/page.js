@@ -1,25 +1,18 @@
+import Image from "next/image"
 import Link from "next/link"
+import BuilderEntryLink from "../../components/BuilderEntryLink"
 
 export const metadata = {
-  title: "Steel Warehouses South Africa | LSF & Atlas Lip Channel Systems",
+  title: "Steel Warehouses South Africa | Atlas Kits & Custom Projects",
   description:
-    "Explore steel warehouses in South Africa from Smart Steel. Compare LSF and Atlas lip channel warehouse systems, understand pricing, and choose between a custom warehouse or practical lipped channel kit options.",
-  keywords: [
-    "steel warehouses south africa",
-    "warehouse supplier south africa",
-    "warehouse kits south africa",
-    "self-build warehouse",
-    "DIY steel warehouse kits",
-    "lip channel warehouse",
-    "light steel warehouse",
-  ],
+    "Price a standard Atlas steel warehouse kit in the 3D builder or request a custom warehouse quote from Smart Steel in South Africa.",
   alternates: {
     canonical: "/warehouses",
   },
   openGraph: {
     title: "Steel Warehouses South Africa | Smart Steel",
     description:
-      "Compare LSF and Atlas lip channel warehouse systems, understand what affects pricing, and start the right warehouse option for your project.",
+      "Choose a standard Atlas warehouse with live 3D pricing or discuss a custom steel warehouse project with Smart Steel.",
     url: "https://www.smartsteel.co.za/warehouses",
     siteName: "Smart Steel",
     locale: "en_ZA",
@@ -27,458 +20,108 @@ export const metadata = {
   },
 }
 
-const quickAnswers = [
+const questions = [
   {
-    question: "What is a steel warehouse?",
+    question: "How much does a steel warehouse cost in South Africa?",
     answer:
-      "A steel warehouse is a structural building system used for storage, workshops, poultry houses, operational space, agricultural use, and commercial utility buildings.",
+      "The cost depends on the span, length, eave height, steel finish and sheeting. Use the Atlas 3D builder for a live supply-only guide price excluding VAT. For a custom warehouse, send your dimensions and site location so we can review the scope.",
   },
   {
-    question: "Do you offer custom and standard options?",
+    question: "What sizes are available for Atlas warehouse kits?",
     answer:
-      "Yes. Smart Steel offers custom LSF warehouse systems as well as Atlas lip channel kits in standard sizes.",
+      "Atlas offers standard widths of 6, 8, 10, 12 and 15 metres. Choose a width first, then configure the length, eave height and sheeting in the builder.",
   },
   {
-    question: "What is the difference between LSF and Atlas?",
+    question: "What is included in a standard steel warehouse kit?",
     answer:
-      "LSF is better suited to custom warehouse projects, while Atlas gives you a practical cold formed lip channel option for standard sizes and simpler supply enquiries.",
+      "A standard Atlas kit includes the main steel frame, bracing, purlins or hats, fasteners, and drawings or an installation guide. Sheeting and flashings depend on the scope you select and are confirmed in the quote.",
   },
   {
-    question: "How do I get a price?",
+    question: "Are delivery, installation and foundations included?",
     answer:
-      "You can start with the warehouse builder, use the estimator for a budget check, or browse the pricing and product pages before sending an enquiry.",
-  },
-]
-
-const systems = [
-  {
-    title: "LSF warehouse systems",
-    description:
-      "Best for custom warehouse projects, larger requirements, and layouts that need more flexibility.",
-    bullets: [
-      "Custom sizes and layouts",
-      "Useful for broader warehouse requirements",
-      "A good fit when scope, cladding, and openings need more flexibility",
-    ],
-    href: "/warehouses/lsf",
-    cta: "Explore LSF systems",
+      "The online guide is for supply only. Tell us if you need delivery or installation so those services can be reviewed separately. Foundations and concrete floors are outside the standard kit scope.",
   },
   {
-    title: "Atlas lip channel warehouse options",
-    description:
-      "Best for practical, repeatable steel building sizes for smaller warehouses, covers, and utility structures.",
-    bullets: [
-      "Cold formed lip channel steel construction",
-      "Standard sizes that are easier to compare",
-      "A simpler option when you want supply-only kit pricing first",
-    ],
-    href: "/products/cflc-diy-warehouse-kits",
-    cta: "Browse Atlas kits",
-  },
-]
-
-const pricingFactors = [
-  "span and overall building width",
-  "building length and number of bays",
-  "wall height and ridge height",
-  "LSF or Atlas lip channel structural system",
-  "cladding, openings, and finish choices",
-  "delivery, installation, and site-specific requirements",
-]
-
-const includedItems = [
-  "main structural steel",
-  "system-specific engineering scope where relevant",
-  "selected kit or warehouse components based on the option you choose",
-]
-
-const excludedItems = [
-  "delivery unless confirmed",
-  "installation unless confirmed",
-  "concrete and foundations",
-  "doors, windows, and site-specific extras unless included in scope",
-]
-
-const useCases = [
-  "storage warehouses",
-  "workshops",
-  "agricultural buildings",
-  "poultry houses and chicken houses",
-  "commercial utility buildings",
-  "light industrial use",
-  "cover and yard structures",
-]
-
-const finalQuestions = [
-  {
-    question: "Do you offer steel warehouses across South Africa?",
+    question: "Can I use an Atlas warehouse for a farm or workshop?",
     answer:
-      "Yes. Smart Steel supports warehouse enquiries across South Africa, with online tools and region pages that make it easier to get started.",
+      "Atlas warehouses can be configured for uses such as farm equipment storage, workshops and general commercial storage. Choose the sheeting you need in the builder and tell us how you plan to use the building when you request a quote.",
   },
   {
-    question: "Can I choose between a custom system and a standard kit?",
+    question: "How do I request a custom warehouse quote?",
     answer:
-      "Yes. You can choose a custom LSF warehouse system or start with an Atlas lip channel kit in a standard size.",
-  },
-  {
-    question: "Are Atlas warehouse kits suitable for self-build projects?",
-    answer:
-      "Yes. The Atlas lip channel range works well for self-build projects when standard sizes and supply-only options make sense.",
-  },
-  {
-    question: "Can Smart Steel help with pricing before final quoting?",
-    answer:
-      "Yes. The estimator, pricing pages, and product pages give you a clearer budget guide before the final quote is prepared.",
-  },
-  {
-    question: "What if I am not sure which system fits my project?",
-    answer:
-      "Start on this page, compare the two systems, and then use the builder, estimator, or speak to Smart Steel for guidance.",
-  },
-]
-
-const clusterLinks = [
-  {
-    title: "Self-build warehouse guide",
-    description: "Read the practical guide if you are comparing DIY steel warehouse kits and planning to build your own structure.",
-    href: "/news/self-build-steel-warehouse-kits-south-africa",
-  },
-  {
-    title: "LSF warehouse systems",
-    description: "See the custom warehouse page if you need more flexibility in size, cladding, and layout.",
-    href: "/warehouses/lsf",
-  },
-  {
-    title: "Atlas warehouse kits",
-    description: "Browse standard-size Atlas kits if you want a simpler supply-only starting point.",
-    href: "/products/cflc-diy-warehouse-kits",
-  },
-  {
-    title: "Warehouse pricing",
-    description: "Use the cost guides to understand how size, span, and scope change the price.",
-    href: "/warehouse-cost",
-  },
-  {
-    title: "Warehouse estimator",
-    description: "Run a quick budget check before you move into a full warehouse quote.",
-    href: "/tools/estimator",
+      "Contact us with your approximate width, length and height, the project location and what the building will be used for. Mention any unusual roof shape, openings, access restrictions or drawings you already have.",
   },
 ]
 
 export default function WarehousesHubPage() {
   return (
-    <main className="min-h-screen bg-[linear-gradient(180deg,_#fff7f5,_#ffffff_24%,_#edf3f7)] px-4 py-10 sm:px-6 lg:px-8">
-      <div className="mx-auto max-w-7xl">
-        <section className="rounded-[2.25rem] border border-slate-200 bg-white/90 px-6 py-10 shadow-sm backdrop-blur sm:px-8 lg:px-10">
-          <div className="grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-end">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#da1a33]">
-                Warehouses
-              </p>
-              <h1 className="mt-4 max-w-4xl text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                Steel warehouses in South Africa
-              </h1>
-              <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
-                Smart Steel offers custom LSF warehouse systems as well as Atlas lip
-                channel options in practical standard sizes. Use this page to compare the systems,
-                understand what affects pricing, and decide which warehouse option suits your
-                project best.
-              </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                <Link
-                  href="/warehouse-builder"
-                  className="rounded-full bg-[#da1a33] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#bf172d]"
-                >
-                  Build your warehouse
-                </Link>
-                <Link
-                  href="/tools/estimator"
-                  className="rounded-full border border-slate-900 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-900 hover:text-white"
-                >
-                  Use the quick estimator
-                </Link>
-                <Link
-                  href="/products/cflc-diy-warehouse-kits"
-                  className="rounded-full border border-slate-200 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-900 hover:text-slate-900"
-                >
-                  Browse Atlas kits
-                </Link>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
-              <div className="rounded-[1.75rem] border border-slate-200 bg-slate-50 px-5 py-5">
-                <p className="text-2xl font-semibold text-slate-950">Custom or standard sizes</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Compare a custom LSF warehouse with an Atlas lip channel kit in a standard
-                  size.
-                </p>
-              </div>
-              <div className="rounded-[1.75rem] border border-slate-200 bg-slate-50 px-5 py-5">
-                <p className="text-2xl font-semibold text-slate-950">Builder, estimator, pricing</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Use the right tool for the stage your warehouse project is currently in.
-                </p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-8 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-            Quick Answers
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-            The main warehouse questions clients usually ask first
-          </h2>
-          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {quickAnswers.map((item) => (
-              <div key={item.question} className="rounded-[1.75rem] border border-slate-200 bg-slate-50 p-5">
-                <p className="text-sm font-semibold text-slate-950">{item.question}</p>
-                <p className="mt-3 text-sm leading-6 text-slate-600">{item.answer}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-8 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-            LSF vs Atlas
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-            Which warehouse system fits your project?
-          </h2>
-          <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            {systems.map((item) => (
-              <div key={item.title} className="rounded-[1.75rem] border border-slate-200 bg-slate-50 p-6">
-                <p className="text-xl font-semibold text-slate-950">{item.title}</p>
-                <p className="mt-3 text-sm leading-6 text-slate-600">{item.description}</p>
-                <div className="mt-4 space-y-2">
-                  {item.bullets.map((bullet) => (
-                    <div key={bullet} className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm leading-6 text-slate-700">
-                      {bullet}
-                    </div>
-                  ))}
-                </div>
-                <Link
-                  href={item.href}
-                  className="mt-5 inline-flex text-sm font-semibold text-[#da1a33] transition hover:text-[#bf172d]"
-                >
-                  {item.cta}
-                </Link>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-8 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-              How To Choose
+    <main className="bg-white px-4 pb-14 pt-28 text-[#001d2e] sm:px-6 sm:pt-32 lg:px-8">
+      <div className="mx-auto max-w-6xl">
+        <header className="grid items-center gap-6 lg:grid-cols-[1fr_0.8fr] lg:gap-12">
+          <div>
+            <h1 className="max-w-xl text-4xl font-bold leading-tight tracking-tight sm:text-5xl lg:text-6xl">
+              Steel warehouses in South Africa
+            </h1>
+            <p className="mt-4 max-w-lg text-base leading-7 text-slate-600 sm:text-lg">
+              Planning a warehouse for storage, a workshop or a farm? Get a live price for a standard Atlas steel kit, or talk to us about a custom build.
             </p>
-            <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              How do I choose between LSF and Atlas?
-            </h2>
-            <div className="mt-5 space-y-3">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-700">
-                Choose <span className="font-semibold text-slate-900">LSF</span> if you need a
-                custom warehouse, more flexibility in the layout, or a building that needs a more
-                tailored scope.
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-700">
-                Choose <span className="font-semibold text-slate-900">Atlas lip channel</span>{" "}
-                if you want standard sizes, simpler pricing, and a practical steel kit that is
-                easier to compare.
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 text-sm leading-6 text-slate-700">
-                If you are not sure yet, start with the estimator or talk to Smart Steel before
-                choosing the final system.
-              </div>
-            </div>
           </div>
+          <div className="relative hidden aspect-[2/1] overflow-hidden rounded-3xl sm:block">
+            <Image
+              src="/atlas_warehouse_email.webp"
+              alt="Bolted steel frame and ridge connection on an Atlas warehouse"
+              fill
+              priority
+              sizes="(min-width:1024px) 520px, 100vw"
+              className="object-cover"
+            />
+          </div>
+        </header>
 
-          <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-              Start Here
+        <section aria-label="Warehouse options" className="mt-7 grid gap-4 sm:gap-5 lg:grid-cols-2">
+          <article className="flex flex-col items-start rounded-3xl border border-[#c6d7fa] bg-white p-5 shadow-sm sm:p-7">
+            <h2 className="text-2xl font-bold tracking-tight">Standard Atlas warehouse</h2>
+            <p className="mt-2 max-w-md text-sm leading-6 text-slate-600 sm:text-base">
+              Start with a standard Atlas span, then choose the length, eave height and sheeting. See your steel warehouse in 3D and get a live supply-only guide price excluding VAT.
             </p>
-            <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              How do I get started?
-            </h2>
-            <div className="mt-5 grid gap-3">
-              <Link
-                href="/warehouse-builder"
-                className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 transition hover:border-slate-300 hover:bg-white"
-              >
-                <p className="text-sm font-semibold text-slate-900">Build Your Warehouse</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Best if you already know the broad size, use, and layout you need.
-                </p>
-              </Link>
-              <Link
-                href="/tools/estimator"
-                className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 transition hover:border-slate-300 hover:bg-white"
-              >
-                <p className="text-sm font-semibold text-slate-900">Use the Estimator</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Best if you want a quick budget check before moving into a full quote.
-                </p>
-              </Link>
-              <Link
-                href="/products/cflc-diy-warehouse-kits"
-                className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 transition hover:border-slate-300 hover:bg-white"
-              >
-                <p className="text-sm font-semibold text-slate-900">Browse Atlas Kits</p>
-                <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Best if you want a simpler lip channel kit in a standard size.
-                </p>
+            <div className="mt-auto flex flex-wrap items-center gap-x-5 gap-y-2 pt-5">
+              <BuilderEntryLink href="/warehouse-builder" className="inline-flex min-h-11 items-center rounded-xl bg-[#0043f3] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#0036c4]">
+                Build and price my warehouse <span aria-hidden="true" className="ml-2">→</span>
+              </BuilderEntryLink>
+              <Link href="/products/cflc-diy-warehouse-kits" className="inline-flex min-h-11 items-center text-sm font-semibold text-[#0043f3] underline-offset-4 hover:underline">
+                Browse Atlas kits
               </Link>
             </div>
-          </div>
+          </article>
+
+          <article className="flex flex-col items-start rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
+            <h2 className="text-2xl font-bold tracking-tight">Custom warehouse project</h2>
+            <p className="mt-2 max-w-md text-sm leading-6 text-slate-600 sm:text-base">
+              For a non-standard span, a different roof or a building shaped around your site, send us your approximate dimensions, location and intended use. We’ll review the brief with you.
+            </p>
+            <div className="mt-auto pt-5">
+              <Link href="/contact" className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-[#001d2e] transition hover:border-[#0043f3] hover:text-[#0043f3]">
+                Discuss my custom warehouse <span aria-hidden="true" className="ml-2">→</span>
+              </Link>
+            </div>
+          </article>
         </section>
 
-        <section className="mt-8 grid gap-6 lg:grid-cols-[1.05fr_0.95fr]">
-          <div className="rounded-[2rem] border border-slate-200 bg-slate-950 px-6 py-8 text-white shadow-sm sm:px-8">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-slate-300">
-              Pricing
-            </p>
-            <h2 className="mt-3 text-3xl font-semibold">
-              What affects the cost of a steel warehouse?
-            </h2>
-            <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              {pricingFactors.map((item) => (
-                <div key={item} className="rounded-2xl border border-white/10 bg-white/5 px-4 py-4 text-sm leading-6 text-slate-200">
-                  {item}
-                </div>
-              ))}
-            </div>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link
-                href="/warehouse-cost"
-                className="rounded-full bg-white px-5 py-3 text-sm font-semibold text-slate-950 transition hover:bg-slate-100"
-              >
-                See warehouse pricing
-              </Link>
-              <Link
-                href="/tools/estimator"
-                className="rounded-full border border-white/20 px-5 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
-              >
-                Use the estimator
-              </Link>
-            </div>
-          </div>
-
-          <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-              Included vs Excluded
-            </p>
-            <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              What is usually included in a warehouse quote?
-            </h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                <p className="text-sm font-semibold text-slate-900">Usually included</p>
-                <div className="mt-3 space-y-2">
-                  {includedItems.map((item) => (
-                    <div key={item} className="text-sm leading-6 text-slate-600">
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-5">
-                <p className="text-sm font-semibold text-slate-900">Not always included</p>
-                <div className="mt-3 space-y-2">
-                  {excludedItems.map((item) => (
-                    <div key={item} className="text-sm leading-6 text-slate-600">
-                      {item}
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="mt-8 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-            Use Cases
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-            What can these warehouse systems be used for?
-          </h2>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            {useCases.map((item) => (
-              <div key={item} className="rounded-[1.75rem] border border-slate-200 bg-slate-50 px-5 py-5">
-                <p className="text-sm font-semibold capitalize text-slate-900">{item}</p>
+        <section aria-labelledby="warehouse-faq" className="mt-10 border-t border-slate-200 pt-7">
+          <h2 id="warehouse-faq" className="text-xl font-bold tracking-tight">Steel warehouse FAQs</h2>
+          <div className="mt-2 max-w-3xl divide-y divide-slate-200">
+            {questions.map(({ question, answer }) => (
+              <div key={question} className="py-4">
+                <h3 className="text-base font-semibold text-[#001d2e]">{question}</h3>
+                <p className="mt-1.5 text-sm leading-6 text-slate-600">{answer}</p>
               </div>
             ))}
           </div>
-        </section>
-
-        <section className="mt-8 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-            Common Questions
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-            The final questions clients usually ask before they enquire
-          </h2>
-          <div className="mt-6 grid gap-4 lg:grid-cols-2">
-            {finalQuestions.map((item) => (
-              <div key={item.question} className="rounded-[1.75rem] border border-slate-200 bg-slate-50 p-5">
-                <p className="text-sm font-semibold text-slate-900">{item.question}</p>
-                <p className="mt-3 text-sm leading-6 text-slate-600">{item.answer}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-8 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-            More Help
-          </p>
-          <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-            Explore the pages that support your warehouse decision
-          </h2>
-          <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-5">
-            {clusterLinks.map((item) => (
-              <Link
-                key={item.title}
-                href={item.href}
-                className="rounded-[1.75rem] border border-slate-200 bg-slate-50 p-5 transition hover:border-slate-300 hover:bg-white"
-              >
-                <p className="text-sm font-semibold text-slate-900">{item.title}</p>
-                <p className="mt-3 text-sm leading-6 text-slate-600">{item.description}</p>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        <section className="mt-8 rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm sm:p-8">
-          <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-            Final Step
-          </p>
-          <h2 className="mt-3 text-3xl font-semibold text-slate-950">
-            Start your warehouse project with the right system
-          </h2>
-          <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-600">
-            Use the builder if you want to shape a custom warehouse, browse the Atlas lip
-            channel kit range if you want to compare standard sizes, or talk to Smart Steel if you
-            want help choosing.
-          </p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              href="/warehouse-builder"
-              className="rounded-full bg-[#da1a33] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#bf172d]"
-            >
-              Build your warehouse
-            </Link>
-            <Link
-              href="/contact"
-              className="rounded-full border border-slate-900 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-900 hover:text-white"
-            >
-              Talk to Smart Steel
-            </Link>
-          </div>
+          <nav aria-label="Warehouse planning guides" className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-sm font-semibold text-[#0043f3]">
+            <Link className="underline-offset-4 hover:underline" href="/warehouse-cost">Warehouse pricing guide</Link>
+            <Link className="underline-offset-4 hover:underline" href="/news/self-build-steel-warehouse-kits-south-africa">Self-build warehouse guide</Link>
+            <Link className="underline-offset-4 hover:underline" href="/warehouse-regions">Warehouse service regions</Link>
+          </nav>
         </section>
       </div>
     </main>
