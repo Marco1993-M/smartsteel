@@ -123,6 +123,23 @@ export function calculateAtlasWarehouseEstimate(input = {}) {
     ? Math.max(3, Math.ceil((wallHeight + geometry.roofRiseM) / 1.5) + 1)
     : 0
   const gableGirtLengthM = gableGirtRowsPerEnd * width * 2 * quantity
+  // Split the existing full-row allowance into transport pieces. This is
+  // provisional stock, so the centre piece does not specify a girt across the opening.
+  const fallbackPieces = Math.ceil(width / 6)
+  const fallbackSpans = Array(fallbackPieces).fill(width / fallbackPieces)
+  const gableGirtTransportPieces = []
+  if (includesGableEnds) {
+    const framing = geometry.gableFraming
+    for (const [end, spans] of [
+      ["Front", framing?.frontSpacingM ?? fallbackSpans],
+      ["Rear", framing?.rearSpacingM ?? fallbackSpans],
+    ]) {
+      for (const cutLengthM of new Set(spans)) {
+        const pieceCount = spans.filter(span => span === cutLengthM).length * gableGirtRowsPerEnd * quantity
+        gableGirtTransportPieces.push({ end, cutLengthM, quantity: pieceCount, totalLengthM: cutLengthM * pieceCount })
+      }
+    }
+  }
   const gableGirtMassKg = gableGirtLengthM * geometry.members.sideGirts.massKgPerM
   const gableFramingLines = includesGableEnds ? [buildLineItem({
     code: `${geometry.productCode}-GGE`,
@@ -220,7 +237,7 @@ export function calculateAtlasWarehouseEstimate(input = {}) {
   return {
     input: { ...input, width, length, wallHeight, quantity, steelFinish, gableMode, sheetingProfile, sheetingFinish, sheetingColor: input.sheetingColor || "", pricingModel: "atlas_os_v1", baySpacing: geometry.baySpacingM },
     dimensions: { width, length, wallHeight, quantity, portals: geometry.portalFrames, bays: geometry.bays, lengthRule: "atlas_4m_bay_rule", trussLength: geometry.rafterCutLengthM, trussHeight: geometry.roofRiseM, roofPurlins: geometry.totalPurlinRows },
-    materials: { totalSteelKg: roundMoney(activeStructuralMembers.reduce((total, member) => total + member.totalMassKg, 0) * quantity + gableGirtMassKg), geometry, gableGirtRowsPerEnd, gableGirtLengthM: roundMoney(gableGirtLengthM), provisionalConnections: true },
+    materials: { totalSteelKg: roundMoney(activeStructuralMembers.reduce((total, member) => total + member.totalMassKg, 0) * quantity + gableGirtMassKg), geometry, gableGirtTransportPieces, gableGirtRowsPerEnd, gableGirtLengthM: roundMoney(gableGirtLengthM), provisionalConnections: true },
     pricing: { steelCost: roundMoney([...structuralLines, ...gableFramingLines].reduce((sum, item) => sum + item.total, 0)), connectionCost: roundMoney(connectionLines.reduce((sum, item) => sum + item.total, 0)), subTotalBeforeMarkup: roundMoney(subTotalBeforeMarkup), markupRate: COMMERCIAL_UPLIFT_RATE, markupValue: roundMoney(markupValue), commercialUpliftIncludedInRates: 0, vatRate: VAT_RATE, vatValue: roundMoney(vatValue), baseTotal: roundMoney(totalExclVat), markupMultiplier: 1 + COMMERCIAL_UPLIFT_RATE, estimatedTotal: roundMoney(totalExclVat), totalInclVat: roundMoney(totalInclVat), claddingCost: roundMoney(sheetingCost), installationCost: 0 },
     sheeting: { costing: sheetingPricing, roofSheetingArea: roundMoney(roofSheetingArea), longWallSheetingArea: roundMoney(longWallSheetingArea), grossGableSheetingArea: roundMoney(grossGableSheetingArea), gableOpeningArea: roundMoney(gableOpeningArea), gableOpeningWidth, gableOpeningHeight, gableOpeningFace: includesGableEnds ? "one gable end" : null, gableSheetingArea: roundMoney(gableSheetingArea), wallSheetingArea: roundMoney(wallSheetingArea), totalSheetingArea: roundMoney(totalSheetingArea), bmtMm: SHEETING_BMT_MM, baseMassKgPerSqm: roundMoney(SHEETING_BASE_MASS_KG_PER_SQM), estimatedMassKg: roundMoney(sheetingMassKg), openingsDeducted: includesGableEnds },
     lineItems,
