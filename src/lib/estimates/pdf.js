@@ -133,7 +133,7 @@ export async function renderDocumentPdf({ browser, url, readySelector }) {
   }
 }
 
-export async function renderHtmlPdf({ browser, html, landscape = false }) {
+export async function renderHtmlPdf({ browser, html, landscape = false, fitA4Selector }) {
   const page = await browser.newPage()
 
   try {
@@ -142,6 +142,16 @@ export async function renderHtmlPdf({ browser, html, landscape = false }) {
     await page.evaluate(async () => {
       if (document.fonts?.ready) await document.fonts.ready
     })
+
+    if (fitA4Selector) {
+      await page.$eval(fitA4Selector, (sheet, isLandscape) => {
+        const heightMm = isLandscape ? 210 : 297
+        // Leave room for Chromium's rounding of the printable page height.
+        const maxHeight = (heightMm - 0.5) * 96 / 25.4
+        const scale = Math.min(1, maxHeight / sheet.getBoundingClientRect().height)
+        if (scale < 1) sheet.style.zoom = String(scale)
+      }, landscape)
+    }
 
     return await page.pdf({
       format: "A4",
