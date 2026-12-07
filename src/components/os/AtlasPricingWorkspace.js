@@ -222,7 +222,7 @@ export default function AtlasPricingWorkspace() {
     ...Object.values(geometry?.members || {})
       .filter((member) => releasedEstimate.lineItems.some((line) => line.code === member.code))
       .map((member) => member.cutLengthM),
-    releasedEstimate.materials.gableGirtLengthM > 0 ? releasedEstimate.input.width : 0,
+    ...releasedEstimate.materials.gableGirtTransportPieces.map((piece) => piece.cutLengthM),
     0,
   )
   const selectedSpecification = `${Number(productCode.slice(1))}m × ${configurationLengthM}m × ${configurationEaveHeightM}m`
