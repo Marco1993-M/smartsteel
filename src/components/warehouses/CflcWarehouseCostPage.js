@@ -32,17 +32,17 @@ const FACTORS = [
 
 const FAQS = [
   {
-    question: "How do I get a CFLC warehouse price online?",
+    question: "How do I get an Atlas warehouse price online?",
     answer:
-      "The fastest way is to use the Smart Steel estimator or warehouse builder, choose the CFLC warehouse system, and send the enquiry through with your project details.",
+      "The fastest way is to use the Smart Steel estimator or warehouse builder, choose the Atlas lip channel warehouse system, and send the enquiry through with your project details.",
   },
   {
     question: "Does this page show a final fixed price?",
     answer:
-      "No. It is a client-facing guide to help you understand how CFLC warehouse pricing is shaped and where to start the enquiry process.",
+      "No. It is a client-facing guide to help you understand how Atlas warehouse pricing is shaped and where to start the enquiry process.",
   },
   {
-    question: "What affects the final CFLC warehouse quote most?",
+    question: "What affects the final Atlas warehouse quote most?",
     answer:
       "Span, length, wall height, steel finish, gable direction, delivery location, site access, and how complete the final project scope needs to be.",
   },
@@ -61,14 +61,14 @@ export default function CflcWarehouseCostPage() {
           <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
             <div className="max-w-4xl">
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#da1a33]">
-                CFLC Warehouse Cost
+                Atlas Lip Channel Warehouse Cost
               </p>
               <h1 className="mt-4 text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                CFLC warehouse cost in South Africa
+                Atlas lip channel warehouse cost in South Africa
               </h1>
               <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
-                Use this page to understand the main factors that shape CFLC warehouse pricing. It is a
-                strong starting point if you want to compare the cold formed lip channel warehouse option,
+                Use this page to understand the main factors that shape Atlas warehouse pricing. It is a
+                strong starting point if you want to compare Smart Steel&apos;s cold formed lip channel warehouse system,
                 understand what affects budget, and then continue into the estimator or builder.
               </p>
 
@@ -77,19 +77,19 @@ export default function CflcWarehouseCostPage() {
                   href="/tools/estimator"
                   className="rounded-full bg-[#da1a33] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#bf172d]"
                 >
-                  Estimate a CFLC warehouse
+                  Estimate an Atlas warehouse
                 </Link>
                 <Link
-                  href="/warehouse-builder"
+                  href="/warehouse-builder?productType=Atlas%20Warehouse"
                   className="rounded-full border border-slate-900 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-900 hover:text-white"
                 >
-                  Build a CFLC warehouse
+                  Build my Atlas warehouse
                 </Link>
                 <Link
-                  href="/warehouses/cflc"
+                  href="/products/cflc-diy-warehouse-kits"
                   className="rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
                 >
-                  Explore CFLC warehouses
+                  Explore Atlas warehouses
                 </Link>
               </div>
             </div>
@@ -97,7 +97,7 @@ export default function CflcWarehouseCostPage() {
             <div className="relative min-h-[320px] overflow-hidden rounded-[2rem] border border-slate-200 bg-slate-50 shadow-sm">
               <Image
                 src="/CFLC.webp"
-                alt="CFLC warehouse placeholder"
+                alt="Atlas lip channel warehouse"
                 fill
                 priority
                 sizes="(min-width: 1024px) 40vw, 100vw"
@@ -123,7 +123,7 @@ export default function CflcWarehouseCostPage() {
               What Changes The Budget
             </p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              The main things that shape a CFLC warehouse cost
+              The main things that shape an Atlas warehouse cost
             </h2>
             <div className="mt-5 space-y-3">
               {FACTORS.map((factor) => (
@@ -143,7 +143,7 @@ export default function CflcWarehouseCostPage() {
             </h2>
             <div className="mt-5 space-y-3">
               {[
-                "You already know the project may suit a CFLC warehouse.",
+                "You already know the project may suit an Atlas lip channel warehouse.",
                 "You want to understand the main budget drivers before you contact Smart Steel.",
                 "You want a simpler starting point before using the builder or estimator.",
                 "You want a cleaner first step before moving into a more detailed warehouse enquiry.",
@@ -164,15 +164,15 @@ export default function CflcWarehouseCostPage() {
             Move from cost curiosity into a proper project conversation
           </h2>
           <p className="mt-4 max-w-3xl text-sm leading-7 text-slate-300 sm:text-base">
-            Smart Steel gives you three strong ways to continue: explore the CFLC warehouse page, use the
+            Smart Steel gives you three strong ways to continue: explore the Atlas warehouse page, use the
             estimator for a quick budget check, or use the builder if you want to shape the warehouse visually first.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <Link
-              href="/warehouses/cflc"
+              href="/products/cflc-diy-warehouse-kits"
               className="rounded-full bg-[#da1a33] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#bf172d]"
             >
-              Explore CFLC warehouses
+              Explore Atlas warehouses
             </Link>
             <Link
               href="/tools/estimator"
@@ -181,7 +181,7 @@ export default function CflcWarehouseCostPage() {
               Use the estimator
             </Link>
             <Link
-              href="/warehouse-builder"
+              href="/warehouse-builder?productType=Atlas%20Warehouse"
               className="rounded-full border border-white/20 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white hover:text-slate-950"
             >
               Use the builder
@@ -195,7 +195,7 @@ export default function CflcWarehouseCostPage() {
               Common Questions
             </p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              FAQs about CFLC warehouse cost
+              FAQs about Atlas warehouse cost
             </h2>
             <div className="mt-5 space-y-3">
               {FAQS.map((faq) => (
@@ -216,13 +216,13 @@ export default function CflcWarehouseCostPage() {
             <div className="mt-5 space-y-3">
               {[
                 {
-                  href: "/warehouses/cflc",
-                  title: "CFLC warehouses",
-                  description: "Explore the main CFLC warehouse page for the cold formed warehouse option.",
+                  href: "/products/cflc-diy-warehouse-kits",
+                  title: "Atlas warehouses",
+                  description: "Explore the main Atlas warehouse page for Smart Steel's cold formed lip channel system.",
                 },
                 {
                   href: "/warehouses/lsf-vs-cflc",
-                  title: "LSF vs CFLC",
+                  title: "LSF vs Atlas",
                   description: "Compare the two warehouse systems side by side before choosing the best fit.",
                 },
                 {

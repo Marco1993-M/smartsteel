@@ -4,7 +4,7 @@ const COMPARISON_ROWS = [
   {
     label: "Best fit",
     lsf: "Projects needing a modular, highly configurable warehouse shell with more public-facing sizing and scope choices.",
-    cflc: "Projects where a cold formed lip channel system and a practical span-based pricing path fit the brief better.",
+    cflc: "Projects where the Atlas cold formed lip channel system and a practical span-based pricing path fit the brief better.",
   },
   {
     label: "Buyer experience",
@@ -19,7 +19,7 @@ const COMPARISON_ROWS = [
   {
     label: "Typical strength",
     lsf: "Fast concept-to-budget flow for mainstream warehouse enquiries.",
-    cflc: "A clear option for clients who already know they want a cold formed lip channel warehouse.",
+    cflc: "A clear option for clients who already know they want an Atlas cold formed lip channel warehouse.",
   },
   {
     label: "Best next step",
@@ -38,10 +38,10 @@ export default function WarehouseSystemsComparePage() {
               Warehouse Comparison
             </p>
             <h1 className="mt-4 text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-              LSF vs CFLC Warehouses
+              LSF vs Atlas Lip Channel Warehouses
             </h1>
           <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
-              Smart Steel offers both LSF and CFLC warehouse systems. This page helps you understand
+              Smart Steel offers both LSF and Atlas warehouse systems. Atlas is our cold formed lip channel line. This page helps you understand
               the difference between them, where each one tends to fit best, and which option may suit
               your project more naturally.
             </p>
@@ -55,10 +55,10 @@ export default function WarehouseSystemsComparePage() {
               Explore LSF Warehouses
             </Link>
             <Link
-              href="/warehouses/cflc"
+              href="/products/cflc-diy-warehouse-kits"
               className="rounded-full border border-slate-900 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-900 hover:text-white"
             >
-              Explore CFLC Warehouses
+              Explore Atlas Warehouses
             </Link>
             <Link
               href="/warehouse-builder"
@@ -95,7 +95,7 @@ export default function WarehouseSystemsComparePage() {
           <div className="grid border-b border-slate-200 bg-slate-50 md:grid-cols-[220px_1fr_1fr]">
             <div className="px-5 py-4 text-sm font-semibold text-slate-500">Comparison point</div>
             <div className="px-5 py-4 text-sm font-semibold text-slate-900">LSF Warehouse</div>
-            <div className="px-5 py-4 text-sm font-semibold text-slate-900">CFLC Warehouse</div>
+            <div className="px-5 py-4 text-sm font-semibold text-slate-900">Atlas Lip Channel Warehouse</div>
           </div>
           {COMPARISON_ROWS.map((row) => (
             <div
@@ -132,7 +132,7 @@ export default function WarehouseSystemsComparePage() {
 
           <div className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
-              CFLC Warehouse Path
+              Atlas Warehouse Path
             </p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">
               Best when you want a clearer cold formed warehouse route

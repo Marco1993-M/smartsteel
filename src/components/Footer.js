@@ -66,7 +66,7 @@ export default function Footer({ atlas = false }) {
             </li>
             <li><Link href="/warehouses" className="hover:text-[#da1a33]">Warehouse systems</Link></li>
             <li><Link href="/warehouses/lsf" className="hover:text-[#da1a33]">LSF warehouses</Link></li>
-            <li><Link href="/warehouses/cflc" className="hover:text-[#da1a33]">CFLC warehouses</Link></li>
+            <li><Link href="/products/cflc-diy-warehouse-kits" className="hover:text-[#da1a33]">Atlas warehouse kits</Link></li>
             <li><Link href="/warehouse-cost" className="hover:text-[#da1a33]">Warehouse pricing</Link></li>
           </ul>
         </div>

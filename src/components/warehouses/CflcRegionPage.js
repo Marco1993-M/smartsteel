@@ -18,10 +18,10 @@ export default function CflcRegionPage({
           <div className="grid gap-8 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
             <div className="max-w-4xl">
               <p className="text-xs font-semibold uppercase tracking-[0.24em] text-[#da1a33]">
-                CFLC Warehouses {city}
+                Atlas Lip Channel Warehouses {city}
               </p>
               <h1 className="mt-4 text-4xl font-semibold tracking-tight text-slate-950 sm:text-5xl">
-                CFLC warehouses in {city}
+                Atlas lip channel warehouses in {city}
               </h1>
               <p className="mt-5 max-w-3xl text-base leading-7 text-slate-600 sm:text-lg">
                 {intro}
@@ -29,22 +29,22 @@ export default function CflcRegionPage({
 
               <div className="mt-8 flex flex-wrap gap-3">
                 <Link
-                  href="/warehouse-builder"
+                  href="/warehouse-builder?productType=Atlas%20Warehouse"
                   className="rounded-full bg-[#da1a33] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#bf172d]"
                 >
-                  Build a CFLC warehouse
+                  Build my Atlas warehouse
                 </Link>
                 <Link
                   href="/tools/estimator"
                   className="rounded-full border border-slate-900 px-6 py-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-900 hover:text-white"
                 >
-                  Estimate a CFLC warehouse
+                  Estimate an Atlas warehouse
                 </Link>
                 <Link
-                  href="/warehouses/cflc"
+                  href="/products/cflc-diy-warehouse-kits"
                   className="rounded-full border border-slate-300 px-6 py-3 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
                 >
-                  Explore CFLC warehouses
+                  Explore Atlas warehouses
                 </Link>
               </div>
             </div>
@@ -52,7 +52,7 @@ export default function CflcRegionPage({
             <div className="relative min-h-[320px] overflow-hidden rounded-[2rem] border border-slate-200 bg-slate-50 shadow-sm">
               <Image
                 src="/CFLC.webp"
-                alt={`${city} CFLC warehouse placeholder`}
+                alt={`${city} Atlas lip channel warehouse`}
                 fill
                 priority
                 sizes="(min-width: 1024px) 40vw, 100vw"
@@ -68,7 +68,7 @@ export default function CflcRegionPage({
               Local Market Focus
             </p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              Why CFLC warehousing fits projects in {city}
+              Why Atlas warehousing fits projects in {city}
             </h2>
             <p className="mt-5 text-sm leading-7 text-slate-600">{marketFocus}</p>
             <div className="mt-5 space-y-3">
@@ -89,13 +89,13 @@ export default function CflcRegionPage({
               What Buyers Usually Need
             </p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              Common CFLC warehouse priorities in {city}
+              Common Atlas warehouse priorities in {city}
             </h2>
             <div className="mt-5 space-y-3">
               {[
-                `A practical CFLC warehouse option for ${city} projects that need a clear structural starting point.`,
+                `A practical Atlas lip channel warehouse option for ${city} projects that need a clear structural starting point.`,
                 "A quicker way to compare the warehouse direction before moving into a detailed quotation.",
-                "A useful option when CFLC is already part of the project conversation.",
+                "A useful option when Atlas lip channel is already part of the project conversation.",
                 "A strong next step into the Smart Steel estimator or builder for regional enquiries.",
               ].map((item) => (
                 <div key={item} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
@@ -117,7 +117,7 @@ export default function CflcRegionPage({
             {[
               {
                 title: "Choose the system",
-                description: `Start with the CFLC option if that warehouse system already suits your ${city} project best.`,
+                description: `Start with Atlas if that lip channel warehouse system already suits your ${city} project best.`,
               },
               {
                 title: "Set the essentials",
@@ -142,13 +142,13 @@ export default function CflcRegionPage({
               Common Questions
             </p>
             <h2 className="mt-3 text-2xl font-semibold text-slate-950">
-              FAQs about CFLC warehouses in {city}
+              FAQs about Atlas warehouses in {city}
             </h2>
             <div className="mt-5 space-y-3">
               {[
                 {
-                  question: `Can Smart Steel support CFLC warehouse enquiries in ${city}?`,
-                  answer: `Yes. This page helps buyers in ${city} start the CFLC warehouse conversation more clearly before moving into a more detailed quotation.`,
+                  question: `Can Smart Steel support Atlas warehouse enquiries in ${city}?`,
+                  answer: `Yes. This page helps buyers in ${city} start the Atlas lip channel warehouse conversation more clearly before moving into a more detailed quotation.`,
                 },
                 {
                   question: `Is this a fixed price for ${city}?`,
@@ -175,21 +175,21 @@ export default function CflcRegionPage({
             </p>
             <div className="mt-5 space-y-3">
               <Link
-                href="/warehouses/cflc"
+                href="/products/cflc-diy-warehouse-kits"
                 className="block rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 transition hover:border-slate-300 hover:bg-white"
               >
-                <p className="text-sm font-semibold text-slate-900">CFLC warehouses</p>
+                <p className="text-sm font-semibold text-slate-900">Atlas warehouses</p>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  Explore the main CFLC warehouse page before you continue into pricing or design.
+                  Explore the main Atlas warehouse page before you continue into pricing or design.
                 </p>
               </Link>
               <Link
                 href="/cflc-warehouse-cost"
                 className="block rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4 transition hover:border-slate-300 hover:bg-white"
               >
-                <p className="text-sm font-semibold text-slate-900">CFLC warehouse cost</p>
+                <p className="text-sm font-semibold text-slate-900">Atlas warehouse cost</p>
                 <p className="mt-2 text-sm leading-6 text-slate-600">
-                  See the CFLC cost guide for a cleaner budget-focused entry point.
+                  See the Atlas cost guide for a cleaner budget-focused entry point.
                 </p>
               </Link>
               {relatedCityLinks.map((item) => (
