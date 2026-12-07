@@ -106,7 +106,7 @@ function buildHtml(estimate) {
     @page { size:A4 landscape; margin:0 }
     * { box-sizing:border-box }
     body { margin:0; font-family:Arial,Helvetica,sans-serif; font-size:8pt; line-height:1.2; color:#10273a; background:#fff }
-    .page { width:297mm; min-height:210mm; padding:10mm 12mm 15mm; position:relative }
+    .page { width:297mm; min-height:209.5mm; padding:10mm 12mm 6mm; margin-inline:auto; display:flex; flex-direction:column }
     .top { display:flex; align-items:center; justify-content:space-between; border-bottom:2px solid #001d2e; padding-bottom:3mm }
     .logo { width:54mm; height:12mm; object-fit:contain; object-position:left }
     .meta { text-align:right; font-size:7pt; line-height:1.3; color:#607383 }
@@ -142,7 +142,8 @@ function buildHtml(estimate) {
     .aside p { margin:0 }
     .aside ul { margin:0; padding-left:3.5mm }
     .aside .callout { border-left:1px solid #c9d7e0; padding-left:4mm }
-    .footer { position:absolute; left:12mm; right:12mm; bottom:6mm; border-top:1px solid #d9e2e8; padding-top:2mm; display:flex; justify-content:space-between; font-size:6pt; color:#607383 }
+    .content { margin-bottom:4mm }
+    .footer { margin-top:auto; border-top:1px solid #d9e2e8; padding-top:2mm; display:flex; justify-content:space-between; font-size:6pt; color:#607383 }
   </style></head><body><section class="page${members.length >= 8 ? " dense" : ""}">
     <header class="top">${logo ? `<img class="logo" src="${logo}" alt="Atlas System">` : "<strong>ATLAS SYSTEM</strong>"}<div class="meta">Document: AT-LOG-${estimate.meta.productCode}<br>Generated: ${generated}<br>Planning revision</div></header>
     <div class="title-row"><div class="title"><div class="eyebrow">Atlas warehouse systems · logistics reference</div><h1>Material and transport data sheet</h1><p>${estimate.meta.productCode} · ${estimate.input.width}m span × ${estimate.input.length}m length × ${estimate.input.wallHeight}m eave · ${MATERIAL_LABELS[estimate.input.steelFinish] || estimate.input.steelFinish} · ${sheetingScope}</p></div><div class="badge">Planning data</div></div>
@@ -182,7 +183,7 @@ export async function GET(request) {
       sheetingFinish: searchParams.get("finish") || "galvanised",
     })
     const browser = await launchEstimatePdfBrowser()
-    const pdf = await renderHtmlPdf({ browser, html: buildHtml(estimate), landscape: true })
+    const pdf = await renderHtmlPdf({ browser, html: buildHtml(estimate), landscape: true, fitA4Selector: ".page" })
     const filename = `atlas-${productCode.toLowerCase()}-${estimate.input.width}x${estimate.input.length}x${estimate.input.wallHeight}-transport-data-sheet.pdf`
     return new NextResponse(pdf, { headers: { "Content-Type": "application/pdf", "Content-Disposition": `attachment; filename="${filename}"`, "Cache-Control": "private, no-store" } })
   } catch (error) {
