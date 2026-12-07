@@ -62,17 +62,15 @@ function activeMemberSchedule(estimate) {
       assembly: member.rule?.includes("back-to-back") ? "Back-to-back assembly" : "",
     }))
 
-  if (includesGables && estimate.materials.gableGirtLengthM > 0) {
-    const quantity = estimate.materials.gableGirtRowsPerEnd * 2
+  const massKgPerM = estimate.materials.geometry.members.sideGirts.massKgPerM
+  for (const piece of estimate.materials.gableGirtTransportPieces) {
     rows.push({
+      ...piece,
       code: `${estimate.meta.productCode}-GGE`,
-      label: "Gable-end girt allowance",
-      quantity,
-      cutLengthM: estimate.input.width,
-      totalLengthM: estimate.materials.gableGirtLengthM,
-      massKgPerM: estimate.materials.geometry.members.sideGirts.massKgPerM,
-      totalMassKg: estimate.materials.gableGirtLengthM * estimate.materials.geometry.members.sideGirts.massKgPerM,
-      // The estimate prices this provisional allowance using the side-girt section.
+      label: `${piece.end} gable girt stock allowance`,
+      assembly: "Provisional transport lengths",
+      massKgPerM,
+      totalMassKg: piece.totalLengthM * massKgPerM,
       profile: profileLabel(profiles.sideGirt),
     })
   }
