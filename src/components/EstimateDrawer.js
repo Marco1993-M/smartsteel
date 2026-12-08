@@ -1,5 +1,6 @@
 "use client"
 
+import { getOsAuthHeaders } from "../lib/osClientAuth"
 import { createWarehouseAllowanceSnapshot } from "../lib/manufacturingAllowanceSnapshot.mjs"
 
 import { quoteCreationContext, groupEstimateQuotes } from "../lib/estimateAlternatives.mjs"
@@ -692,6 +693,7 @@ export default function EstimateDrawer({
   estimates,
   onClose,
   onSaveEstimate,
+  onEstimateDeleted,
   initialEstimate,
   returnToLead = false,
 }) {
@@ -708,6 +710,7 @@ export default function EstimateDrawer({
   const [formState, setFormState] = useState(() => buildInitialState(lead, latestEstimate))
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
+  const [deletingEstimateId, setDeletingEstimateId] = useState(null)
   const [prefersSameTabPreview, setPrefersSameTabPreview] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [revisionMode, setRevisionMode] = useState("new")
@@ -1009,8 +1012,37 @@ export default function EstimateDrawer({
 
   const loadEstimateVersion = (estimateId) => {
     if (estimateId === loadedEstimate?.id) return
-    if (hasUnsavedChanges && !window.confirm("Load another estimate version and discard unsaved changes?")) return
+    if (hasUnsavedChanges && !window.confirm("Load another estimate version and discard unsaved changes?")) return false
     setLoadedEstimateId(estimateId)
+  }
+
+  const deleteSavedEstimate = async (estimate) => {
+    if (deletingEstimateId || isSaving) return
+    const deletingLoaded = estimate.id === loadedEstimate?.id
+    const warning = deletingLoaded && hasUnsavedChanges ? " Unsaved changes to this version will also be discarded." : ""
+    if (!window.confirm(`Delete “${estimate.title}” permanently?${warning}`)) return
+
+    setDeletingEstimateId(estimate.id)
+    setSaveError("")
+    try {
+      if (!isLocalEstimateId(estimate.id)) {
+        const params = new URLSearchParams({ id: estimate.id, leadId: lead.id })
+        const response = await fetch(`/api/crm/estimate-versions?${params}`, {
+          method: "DELETE",
+          headers: await getOsAuthHeaders(),
+        })
+        const result = await response.json()
+        if (!response.ok || result.deletedId !== estimate.id) {
+          throw new Error(result.error || "The estimate could not be deleted.")
+        }
+      }
+      onEstimateDeleted(estimate.id)
+      if (deletingLoaded) setLoadedEstimateId(null)
+    } catch (error) {
+      setSaveError(error.message || "The estimate could not be deleted.")
+    } finally {
+      setDeletingEstimateId(null)
+    }
   }
 
   const scrollToEstimateSection = (sectionId) => {
@@ -2042,7 +2074,7 @@ export default function EstimateDrawer({
                         <div>
                           <p className="text-sm font-medium text-slate-900">Saved estimate versions</p>
                           <p className="mt-1 text-sm text-slate-500">
-                            Open a quote, or load a saved version back into the editor as the base for a new revision.
+                            Select a version to load it in the editor. Unsent versions can be deleted.
                           </p>
                         </div>
                       </div>
@@ -2050,16 +2082,26 @@ export default function EstimateDrawer({
                         {sortedEstimates.map((estimate) => {
                           const canGeneratePdf = !isLocalEstimateId(estimate.id)
                           const isLoaded = estimate.id === loadedEstimate?.id
+                          const canDelete = ["draft", "prepared"].includes(estimate.status) && !estimate.sent_at
 
                           return (
                           <div
                             key={estimate.id}
-                            className={`flex flex-col gap-3 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${
+                            className={`relative flex flex-col gap-3 rounded-xl border px-4 py-3 transition hover:border-slate-400 sm:flex-row sm:items-center sm:justify-between sm:gap-4 ${
                               isLoaded
                                 ? "border-slate-900 bg-slate-100"
                                 : "border-slate-200 bg-slate-50"
                             }`}
                           >
+                            <button
+                              type="button"
+                              aria-label={`Load ${estimate.title} in the editor`}
+                              disabled={Boolean(deletingEstimateId) || isSaving}
+                              onClick={() => {
+                                if (loadEstimateVersion(estimate.id) !== false) scrollToEstimateSection("estimate-scope")
+                              }}
+                              className="absolute inset-0 rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-900"
+                            />
                             <div>
                               <p className="text-sm font-semibold text-slate-900">{estimate.title}</p>
                               <p className="mt-1 text-xs text-slate-500">
@@ -2071,19 +2113,11 @@ export default function EstimateDrawer({
                                 </p>
                               ) : null}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => loadEstimateVersion(estimate.id)}
-                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
-                            >
-                              <Save size={16} />
-                              {isLoaded ? "Loaded" : "Load into editor"}
-                            </button>
                             {canGeneratePdf ? (
                               <button
                                 type="button"
                                 onClick={() => openEstimateDocument(buildEstimatePdfUrl(estimate.id))}
-                                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
+                                className="relative inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
                               >
                                 {solarPricingPending && <span>{solarPricing.error || "Loading OS pricing…"}</span>}
                   <Printer size={16} />
@@ -2093,7 +2127,7 @@ export default function EstimateDrawer({
                             <button
                               type="button"
                               onClick={() => openEstimateDocument(buildEstimatePreviewUrl(estimate.id))}
-                              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
+                              className="relative inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
                             >
                               <Printer size={16} />
                               Preview Quote
@@ -2102,10 +2136,22 @@ export default function EstimateDrawer({
                               <button
                                 type="button"
                                 onClick={() => handleCopyShareLink(estimate.share_token)}
-                                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
+                                className="relative inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-100 sm:w-auto"
                               >
                                 <Link2 size={16} />
                                 Copy Share Link
+                              </button>
+                            ) : null}
+                            {canDelete && onEstimateDeleted ? (
+                              <button
+                                type="button"
+                                aria-label={`Delete ${estimate.title}`}
+                                disabled={Boolean(deletingEstimateId) || isSaving}
+                                onClick={() => deleteSavedEstimate(estimate)}
+                                className="relative inline-flex w-full items-center justify-center gap-2 rounded-xl border border-red-200 bg-white px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50 sm:w-auto"
+                              >
+                                <Trash2 size={16} />
+                                {deletingEstimateId === estimate.id ? "Deleting…" : "Delete"}
                               </button>
                             ) : null}
                           </div>
@@ -2134,7 +2180,7 @@ export default function EstimateDrawer({
                 <button
                   type="button"
                   onClick={handlePrimarySaveAndOpen}
-                  disabled={isSaving || solarPricingPending}
+                  disabled={isSaving || Boolean(deletingEstimateId) || solarPricingPending}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Printer size={16} />
@@ -2143,7 +2189,7 @@ export default function EstimateDrawer({
                 <button
                   type="button"
                   onClick={handlePrimarySave}
-                  disabled={isSaving || solarPricingPending}
+                  disabled={isSaving || Boolean(deletingEstimateId) || solarPricingPending}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Save size={16} />

@@ -3031,6 +3031,10 @@ export default function CrmWorkspace({ mode = "legacy" }) {
           returnToLead={editingLead?.id === estimatingLead.id}
           estimates={leadEstimates[estimatingLead.id] || []}
           onClose={() => setEstimatingLead(null)}
+          onEstimateDeleted={id => {
+            setStoredEstimatesForLead(estimatingLead.id, (leadEstimates[estimatingLead.id] || []).filter(estimate => estimate.id !== id))
+            setEstimateRefreshVersion(version => version + 1)
+          }}
           onSaveEstimate={async draft => {
             const saved = await handleSaveEstimate(draft)
             if (saved) setEstimateRefreshVersion(version => version + 1)
