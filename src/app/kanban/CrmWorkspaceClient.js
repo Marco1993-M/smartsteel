@@ -3108,6 +3108,9 @@ export default function CrmWorkspace({ mode = "legacy" }) {
           lead={estimatingLead}
           estimates={leadEstimates[estimatingLead.id] || []}
           onClose={() => setEstimatingLead(null)}
+          onEstimateDeleted={id => {
+            setStoredEstimatesForLead(estimatingLead.id, (leadEstimates[estimatingLead.id] || []).filter(estimate => estimate.id !== id))
+          }}
           onSaveEstimate={handleSaveEstimate}
         />
       )}
