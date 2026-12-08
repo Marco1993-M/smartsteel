@@ -142,6 +142,20 @@ assert.equal(getAtlasFoundationGuide({ productCode: "W15", lengthM: 40, eaveHeig
 assert.throws(() => getAtlasFoundationGuide({ gableMode: "custom_unknown_scope" }))
 assert.equal(renderAtlasWarehousePlanSvg(w15Foundation.layoutPlan, { showFootings: false }).includes("#b87c36"), false)
 assert.equal(getAtlasWarehouseEstimatePlan({ product_type: "Atlas Warehouse", input_data: { width: 15, length: 48, wallHeight: 4, gableMode: "fully_enclosed_with_gables" }, line_items: [{ label: "6x12x4 Structure Extension" }] }).separatelyQuotedExtension, true)
+const repeatedWarehouse = {
+  product_type: "Atlas Warehouse",
+  input_data: { width: 12, length: 36, wallHeight: 3, gableMode: "roof_only" },
+}
+const singleWarehousePlan = getAtlasWarehouseEstimatePlan(repeatedWarehouse)
+assert.ok(singleWarehousePlan)
+assert.deepEqual(getAtlasWarehouseEstimatePlan({
+  ...repeatedWarehouse,
+  input_data: { ...repeatedWarehouse.input_data, quantity: 2 },
+}), singleWarehousePlan)
+assert.equal(getAtlasWarehouseEstimatePlan({
+  ...repeatedWarehouse,
+  input_data: { ...repeatedWarehouse.input_data, length: 37, quantity: 2 },
+}), null)
 assert.equal(fullyEnclosedEstimate.meta.sku.includes("-FC-"), true)
 assert.equal(crmSellTotal, fullyEnclosedEstimate.pricing.estimatedTotal)
 
