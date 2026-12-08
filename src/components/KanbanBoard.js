@@ -1,12 +1,13 @@
 "use client"
 
 import { SHOWCASE_REVIEW_LABELS } from "../lib/atlasShowcaseOffer.mjs"
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useMemo, useState } from "react"
 import { DndContext, closestCorners, useDraggable, useDroppable } from "@dnd-kit/core"
 import { ArrowRight, FileText, GripVertical, HardHat, Truck } from "lucide-react"
 import { formatCrmStatusLabel, getLeadNextBestAction } from "../lib/crmSop"
 import { getOpportunitySummary } from "../lib/crmReferenceData"
 import { getOsAuthHeaders } from "../lib/osClientAuth"
+import { useVisiblePolling } from "../lib/useVisiblePolling"
 
 const statuses = ["new", "contacted", "quoted", "won", "lost"]
 const teamDotColors = {
@@ -209,38 +210,40 @@ export default function KanbanBoard({
   const [sequenceFilter, setSequenceFilter] = useState("all")
   const [sequencesByLead, setSequencesByLead] = useState({})
 
-  useEffect(() => {
-    let cancelled = false
+  const loadSequences = useCallback(async signal => {
+    try {
+      const headers = await getOsAuthHeaders({ "Content-Type": "application/json" })
+      const read = () => fetch("/api/crm/estimate-follow-ups", { cache: "no-store", headers, signal })
+      const response = await read()
+      if (!response.ok || signal.aborted) return
+      const payload = await response.json()
+      if (signal.aborted) return
+      const setSequences = ({ sequences = [] }) => setSequencesByLead(
+        Object.fromEntries(sequences.map(sequence => [String(sequence.lead_id), sequence]))
+      )
+      setSequences(payload)
 
-    async function loadSequences() {
-      try {
-        await fetch("/api/crm/estimate-follow-ups", {
-          method: "POST",
-          headers: await getOsAuthHeaders({ "Content-Type": "application/json" }),
-          body: JSON.stringify({ action: "process_due" }),
-        })
-        const response = await fetch("/api/crm/estimate-follow-ups", {
-          cache: "no-store",
-          headers: await getOsAuthHeaders(),
-        })
-        const payload = await response.json().catch(() => ({}))
-        if (!response.ok || cancelled) return
-        setSequencesByLead(Object.fromEntries((payload.sequences || []).map((sequence) => [String(sequence.lead_id), sequence])))
-      } catch {
-        // The pipeline remains fully usable if follow-up summaries are temporarily unavailable.
-      }
-    }
-
-    loadSequences()
-    const interval = window.setInterval(loadSequences, 5 * 60000)
-    const refreshOnFocus = () => loadSequences()
-    window.addEventListener("focus", refreshOnFocus)
-    return () => {
-      cancelled = true
-      window.clearInterval(interval)
-      window.removeEventListener("focus", refreshOnFocus)
+      // The scheduled job normally handles delivery. Keep the CRM fallback for
+      // due sequences, without calling the worker on every board refresh.
+      if (!(payload.sequences || []).some(sequence =>
+        sequence.status === "active" && sequence.next_send_at && Date.parse(sequence.next_send_at) <= Date.now()
+      )) return
+      const result = await fetch("/api/crm/estimate-follow-ups", {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ action: "process_due" }),
+        signal,
+      })
+      if (!result.ok || signal.aborted) return
+      const updated = await read()
+      if (!updated.ok) return
+      const updatedPayload = await updated.json()
+      if (!signal.aborted) setSequences(updatedPayload)
+    } catch {
+      // The pipeline remains usable if follow-up summaries are unavailable.
     }
   }, [])
+  useVisiblePolling(loadSequences, 15 * 60_000)
 
   const visibleLeads = useMemo(
     () => leads.filter((lead) => matchesSequenceFilter(lead, sequencesByLead[String(lead.id)], sequenceFilter)),
