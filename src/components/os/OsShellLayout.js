@@ -3,7 +3,8 @@
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { useEffect, useState } from "react"
+import { useVisiblePolling } from "../../lib/useVisiblePolling"
+import { useCallback, useEffect, useState } from "react"
 import {
   BarChart3,
   Boxes,
@@ -63,35 +64,21 @@ export default function OsShellLayout({ children }) {
     setSidebarCollapsed(window.localStorage.getItem("smartsteel-os-sidebar") === "collapsed")
   }, [])
 
-  useEffect(() => {
-    if (!user) return undefined
-
-    let active = true
-
-    async function refreshPartnerCue() {
-      try {
-        const response = await fetch("/api/os/partner-notifications", {
-          cache: "no-store",
-          headers: await getOsAuthHeaders(),
-        })
-        if (!response.ok) return
-        const payload = await response.json()
-        if (active) setNewPartnerOpportunityCount(Number(payload.newOpportunityCount || 0))
-      } catch {
-        // A navigation cue should never interrupt the main OS workspace.
-      }
+  const refreshPartnerCue = useCallback(async (signal) => {
+    try {
+      const response = await fetch("/api/os/partner-notifications", {
+        cache: "no-store",
+        headers: await getOsAuthHeaders(),
+        signal,
+      })
+      if (!response.ok) return
+      const payload = await response.json()
+      if (!signal.aborted) setNewPartnerOpportunityCount(Number(payload.newOpportunityCount || 0))
+    } catch {
+      // A navigation cue should never interrupt the main OS workspace.
     }
-
-    refreshPartnerCue()
-    const interval = window.setInterval(refreshPartnerCue, 60 * 1000)
-    window.addEventListener("focus", refreshPartnerCue)
-
-    return () => {
-      active = false
-      window.clearInterval(interval)
-      window.removeEventListener("focus", refreshPartnerCue)
-    }
-  }, [user])
+  }, [])
+  useVisiblePolling(refreshPartnerCue, 5 * 60_000, Boolean(user) && !loading)
 
   function toggleSidebar() {
     setSidebarCollapsed((current) => {
