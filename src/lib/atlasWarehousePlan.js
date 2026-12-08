@@ -63,7 +63,10 @@ export function getAtlasWarehouseEstimatePlan(estimate) {
   const input = estimate?.input_data
   // Atlas estimates historically saved useCustomSize=true even for catalog sizes.
   // Eligibility is determined by the actual configuration below, not that legacy flag.
-  if (!input || Number(input.quantity || 1) !== 1) return null
+  if (!input) return null
+  const quantity = Number(input.quantity || 1)
+  if (!Number.isInteger(quantity) || quantity < 1) return null
+  // The quote draws one representative warehouse for any number of identical units.
   if (input.productType && !isAtlasWarehouseProductType(input.productType)) return null
   const plan = getAtlasWarehousePlan(input)
   if (!plan) return null
