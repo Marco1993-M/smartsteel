@@ -953,13 +953,21 @@ export default function CrmWorkspace({ mode = "legacy" }) {
     writeLocalNextActions(updatedFallbacks)
   }
 
-  const setStoredEstimatesForLead = (leadId, estimates) => {
+  const setStoredEstimatesForLead = (leadId, estimates, { requireLocalSave = false } = {}) => {
     const updated = {
       ...leadEstimates,
       [leadId]: estimates,
     }
+    try {
+      writeStoredEstimates(updated)
+    } catch (error) {
+      if (error?.name !== "QuotaExceededError") throw error
+      if (requireLocalSave) {
+        throw new Error("The live save failed and this browser’s estimate storage is full. Your edits are still open. Reconnect and retry the save.")
+      }
+      // Supabase already confirmed the change. A full browser cache must not turn it into a failed save.
+    }
     setLeadEstimates(updated)
-    writeStoredEstimates(updated)
   }
 
   const setStoredInvoicesForLead = (leadId, invoices) => {
@@ -1527,7 +1535,8 @@ export default function CrmWorkspace({ mode = "legacy" }) {
             leadId,
             isEstimateUpdate
               ? existingForLead.map((estimate) => (estimate.id === savedEstimate.id ? savedEstimate : estimate))
-              : [savedEstimate, ...existingForLead]
+              : [savedEstimate, ...existingForLead],
+            { requireLocalSave: true }
           )
           break
         }
@@ -1555,7 +1564,8 @@ export default function CrmWorkspace({ mode = "legacy" }) {
         leadId,
         isEstimateUpdate
           ? existingForLead.map((estimate) => (estimate.id === savedEstimate.id ? savedEstimate : estimate))
-          : [savedEstimate, ...existingForLead]
+          : [savedEstimate, ...existingForLead],
+        { requireLocalSave: true }
       )
       alert("Live save connection dropped. The estimate was saved locally and can be retried once Supabase is stable.")
     }
