@@ -219,7 +219,11 @@ function readLeadSnapshots() {
 
 function writeLeadSnapshots(data) {
   if (typeof window === "undefined") return
-  window.localStorage.setItem(CRM_LEADS_SNAPSHOT_STORAGE_KEY, JSON.stringify(data))
+  try {
+    window.localStorage.setItem(CRM_LEADS_SNAPSHOT_STORAGE_KEY, JSON.stringify(data))
+  } catch {
+    // Live CRM data remains usable when browser storage is full or unavailable.
+  }
 }
 
 function readTaskSnapshots() {
@@ -234,7 +238,11 @@ function readTaskSnapshots() {
 
 function writeTaskSnapshots(data) {
   if (typeof window === "undefined") return
-  window.localStorage.setItem(CRM_TASKS_SNAPSHOT_STORAGE_KEY, JSON.stringify(data))
+  try {
+    window.localStorage.setItem(CRM_TASKS_SNAPSHOT_STORAGE_KEY, JSON.stringify(data))
+  } catch {
+    // Live CRM data remains usable when browser storage is full or unavailable.
+  }
 }
 
 function withFallbackNextAction(lead, nextActions) {
