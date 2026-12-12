@@ -1,11 +1,12 @@
 "use client"
 
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { ContactShadows, OrbitControls } from "@react-three/drei"
 import { RotateCw } from "lucide-react"
 import { useReducedMotion } from "framer-motion"
 import { useEffect, useMemo, useRef, useState } from "react"
-import { DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
+import { DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, LinearMipmapLinearFilter, PMREMGenerator, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
 import { ATLAS_W06_PROFILES } from "../../lib/atlasW06Geometry"
 import { ATLAS_W08_PROFILES } from "../../lib/atlasW08Geometry"
 import { ATLAS_W10_PROFILES } from "../../lib/atlasW10Geometry"
@@ -244,21 +245,43 @@ function createSteelSurfaceMap() {
   return texture
 }
 
-function createSheetingProfileMaps(profileName) {
+function StudioLighting() {
+  const { gl, scene } = useThree()
+  useEffect(() => {
+    const room = new RoomEnvironment()
+    const generator = new PMREMGenerator(gl)
+    const reflection = generator.fromScene(room, 0.04, 0.1, 100, { size: 128 })
+    room.dispose()
+    generator.dispose()
+    const previous = scene.environment
+    const intensity = scene.environmentIntensity
+    scene.environment = reflection.texture
+    scene.environmentIntensity = 0.64
+    return () => {
+      scene.environment = previous
+      scene.environmentIntensity = intensity
+      reflection.dispose()
+    }
+  }, [gl, scene])
+  return null
+}
+
+function createSheetingProfileMaps(profileName, roofLength) {
   const width = 256
   const height = 32
+  const relief = new Uint8Array(width * height * 4)
   const bumpData = new Uint8Array(width * height * 4)
   const roughnessData = new Uint8Array(width * height * 4)
   const profile = profileName === "Corrugated" || profileName === "Concealed Fix" ? profileName : "IBR"
 
   const profileHeightAt = (x) => {
     if (profile === "Corrugated") {
-      const period = 24
+      const period = width / 10
       return 128 + Math.sin((x / period) * Math.PI * 2) * 74
     }
 
     if (profile === "Concealed Fix") {
-      const period = 84
+      const period = width / 3
       const local = x % period
       const seamDistance = Math.min(local, period - local)
       const seam = Math.max(0, 1 - seamDistance / 5) ** 1.35
@@ -267,7 +290,7 @@ function createSheetingProfileMaps(profileName) {
       return 82 + seam * 158 + (stiffenerA + stiffenerB) * 25
     }
 
-    const period = 58
+    const period = width / 4
     const local = x % period
     const ribDistance = Math.min(local, period - local)
     const rib = Math.max(0, 1 - ribDistance / 8)
@@ -284,6 +307,10 @@ function createSheetingProfileMaps(profileName) {
       const fineVariation = Math.sin(x * 0.71 + y * 1.37) * 3
       const roughnessValue = Math.max(92, Math.min(210, 176 - (heightValue - 128) * 0.18 + fineVariation))
 
+      // Soft occlusion along the folds, still visible when the ribs are subpixel.
+      const slope = profileHeightAt(x + 1) - profileHeightAt(x + width - 1)
+      relief.fill(Math.max(120, 255 - Math.abs(slope) * 2.7), index, index + 3)
+      relief[index + 3] = 255
       bumpData[index] = heightValue
       bumpData[index + 1] = heightValue
       bumpData[index + 2] = heightValue
@@ -299,22 +326,26 @@ function createSheetingProfileMaps(profileName) {
     const texture = new DataTexture(data, width, height)
     texture.wrapS = RepeatWrapping
     texture.wrapT = RepeatWrapping
-    // Keep the formed-sheet rhythm fine while the bump map supplies the visible depth.
-    texture.repeat.set(8, 1)
+    // Shape UVs are in scene units. Roof box UVs span the entire building.
+    texture.repeat.set((rotation ? roofLength : 1) / (SCENE_SCALE * 0.8), 1)
+    texture.generateMipmaps = true
+    texture.anisotropy = 4
     texture.center.set(0.5, 0.5)
     texture.rotation = rotation
-    texture.minFilter = LinearFilter
+    texture.minFilter = LinearMipmapLinearFilter
     texture.magFilter = LinearFilter
     texture.needsUpdate = true
     return texture
   }
 
   return {
+    wallRelief: configureTexture(relief),
+    roofRelief: configureTexture(relief, Math.PI / 2),
     wallBumpMap: configureTexture(bumpData),
     wallRoughnessMap: configureTexture(roughnessData),
     roofBumpMap: configureTexture(bumpData, Math.PI / 2),
     roofRoughnessMap: configureTexture(roughnessData, Math.PI / 2),
-    bumpScale: profile === "Corrugated" ? 0.016 : profile === "Concealed Fix" ? 0.024 : 0.021,
+    bumpScale: profile === "Corrugated" ? 0.009 : profile === "Concealed Fix" ? 0.016 : 0.012,
   }
 }
 
@@ -360,7 +391,7 @@ function createWallShape({ span, height, garagePositions, pedestrianPositions, g
   return shape
 }
 
-function CameraRig({ position, target, bounds, controlsRef, manualCameraRef }) {
+function CameraRig({ position, target, bounds, controlsRef, manualCameraRef, fitRequest }) {
   const { camera, size } = useThree()
   const movingRef = useRef(true)
   const destination = useMemo(() => {
@@ -387,11 +418,11 @@ function CameraRig({ position, target, bounds, controlsRef, manualCameraRef }) {
 
   useEffect(() => {
     manualCameraRef.current = false
-  }, [position, target, bounds, manualCameraRef])
+  }, [position, target, bounds, manualCameraRef, fitRequest])
 
   useEffect(() => {
     movingRef.current = !manualCameraRef.current
-  }, [destination, targetDestination, manualCameraRef])
+  }, [destination, targetDestination, manualCameraRef, fitRequest])
 
   useFrame(() => {
     if (!movingRef.current || manualCameraRef.current) return
@@ -527,7 +558,7 @@ function WarehouseMesh({
   const selectedSheetingColor = WAREHOUSE_SHEETING_COLORS.find((option) => option.value === sheetingColor)
   const roofColor = selectedSheetingColor?.hex || (isAtlas ? "#6689a3" : "#b91c1c")
   const wallColor = roofColor
-  const steelColor = isMildSteel ? "#262d31" : isGalvanisedSteel ? "#c9d1d4" : "#d8dfe1"
+  const steelColor = isMildSteel ? "#262d31" : isGalvanisedSteel ? "#929fa6" : "#9daeb8"
   const roofHalfSpan = Math.sqrt((w / 2) ** 2 + ridgeRise ** 2)
   const atlasRafterLength = roofHalfSpan + 0.04
   const roofAngle = Math.atan2(ridgeRise, w / 2)
@@ -569,12 +600,35 @@ function WarehouseMesh({
     : sideWallSheetOffset
   const flashingLeg = 0.2 * scale
   const flashingThickness = Math.max(wallSheetThickness * 0.75, 0.003)
+  // Preserve the eave overhang but stop each sheet just short of the centreline.
+  // The sheet offset is perpendicular to the pitch, not vertical.
+  const ridgeInset = (roofSheetOffset - roofSheetThickness / 2) * Math.tan(roofAngle)
+  const sheetLength = roofHalfSpan + 0.04 + ridgeInset
+  const sheetShift = (0.04 - ridgeInset) / 2
+  const roofSurfaceY = (roofSheetOffset + roofSheetThickness / 2) / Math.cos(roofAngle)
+  const capLength = l + roofEndExtension + 2 * flashingThickness
+  const capGeometry = useMemo(() => {
+    const run = flashingLeg * Math.cos(roofAngle)
+    const drop = flashingLeg * Math.sin(roofAngle)
+    const depth = ridgeThickness / Math.cos(roofAngle)
+    const fold = new Shape()
+    fold.moveTo(-run, -drop)
+    fold.lineTo(0, 0)
+    fold.lineTo(run, -drop)
+    fold.lineTo(run, depth - drop)
+    fold.lineTo(0, depth)
+    fold.lineTo(-run, depth - drop)
+    fold.closePath()
+    return [fold, { depth: capLength, bevelEnabled: false }]
+  }, [capLength, flashingLeg, ridgeThickness, roofAngle])
   const cornerFlashingHeight = h + roofSheetOffset
   const steelSurfaceMap = useMemo(() => createSteelSurfaceMap(), [])
-  const sheetingSurfaceMaps = useMemo(() => createSheetingProfileMaps(cladding), [cladding])
+  const sheetingSurfaceMaps = useMemo(() => createSheetingProfileMaps(cladding, l + roofEndExtension), [cladding, l, roofEndExtension])
 
   useEffect(() => () => steelSurfaceMap.dispose(), [steelSurfaceMap])
   useEffect(() => () => {
+    sheetingSurfaceMaps.wallRelief.dispose()
+    sheetingSurfaceMaps.roofRelief.dispose()
     sheetingSurfaceMaps.wallBumpMap.dispose()
     sheetingSurfaceMaps.wallRoughnessMap.dispose()
     sheetingSurfaceMaps.roofBumpMap.dispose()
@@ -582,7 +636,7 @@ function WarehouseMesh({
   }, [sheetingSurfaceMaps])
 
   const slabMaterialProps = {
-    color: "#eef3f7",
+    color: "#bcbdbb",
     roughness: 0.9,
     metalness: 0.01,
   }
@@ -599,7 +653,7 @@ function WarehouseMesh({
   }
 
   const braceMaterialProps = {
-    color: isMildSteel ? "#30383c" : isGalvanisedSteel ? "#bec8cc" : "#cdd6d9",
+    color: isMildSteel ? "#30383c" : isGalvanisedSteel ? "#86949b" : "#93a2ac",
     metalness: isMildSteel ? 0.38 : isGalvanisedSteel ? 0.52 : 0.56,
     roughness: isMildSteel ? 0.66 : isGalvanisedSteel ? 0.64 : 0.56,
     roughnessMap: isMildSteel ? undefined : steelSurfaceMap,
@@ -617,6 +671,7 @@ function WarehouseMesh({
 
   const roofMaterialProps = {
     color: roofColor,
+    map: isAtlas ? sheetingSurfaceMaps.roofRelief : undefined,
     metalness: 0.44,
     roughness: 0.42,
     bumpMap: isAtlas ? sheetingSurfaceMaps.roofBumpMap : undefined,
@@ -630,6 +685,7 @@ function WarehouseMesh({
     ? {
         ...roofMaterialProps,
         color: wallColor,
+        map: sheetingSurfaceMaps.wallRelief,
         bumpMap: sheetingSurfaceMaps.wallBumpMap,
         roughnessMap: sheetingSurfaceMaps.wallRoughnessMap,
       }
@@ -642,7 +698,7 @@ function WarehouseMesh({
       }
 
   const ridgeMaterialProps = {
-    color: isAtlas ? "#315b78" : "#7f1d1d",
+    color: roofColor,
     metalness: 0.4,
     roughness: 0.44,
     clearcoat: 0.16,
@@ -844,19 +900,19 @@ function WarehouseMesh({
       {hasCladding ? (
         <>
           <group position={[-w / 4, h + ridgeRise / 2, 0]} rotation={[0, 0, roofAngle]}>
-            <mesh position={[0, roofSheetOffset, 0]} receiveShadow>
-              <boxGeometry args={[roofHalfSpan + 0.08, roofSheetThickness, l + roofEndExtension]} />
+            <mesh position={[-sheetShift, roofSheetOffset, 0]} castShadow receiveShadow>
+              <boxGeometry args={[sheetLength, roofSheetThickness, l + roofEndExtension]} />
               <meshPhysicalMaterial {...roofMaterialProps} />
             </mesh>
           </group>
           <group position={[w / 4, h + ridgeRise / 2, 0]} rotation={[0, 0, -roofAngle]}>
-            <mesh position={[0, roofSheetOffset, 0]} receiveShadow>
-              <boxGeometry args={[roofHalfSpan + 0.08, roofSheetThickness, l + roofEndExtension]} />
+            <mesh position={[sheetShift, roofSheetOffset, 0]} castShadow receiveShadow>
+              <boxGeometry args={[sheetLength, roofSheetThickness, l + roofEndExtension]} />
               <meshPhysicalMaterial {...roofMaterialProps} />
             </mesh>
           </group>
-          <mesh position={[0, h + ridgeRise + roofSheetOffset, 0]} receiveShadow>
-            <boxGeometry args={[0.045, ridgeThickness, l + 0.08]} />
+          <mesh position={[0, h + ridgeRise + roofSurfaceY + flashingThickness + 0.0005, -capLength / 2]} castShadow receiveShadow>
+            <extrudeGeometry args={capGeometry} />
             <meshPhysicalMaterial {...ridgeMaterialProps} />
           </mesh>
         </>
@@ -864,30 +920,30 @@ function WarehouseMesh({
 
       {hasCladding && enclosureType === "fully_enclosed" ? (
         <>
-          <mesh position={[0, 0, -l / 2 - endWallSheetOffset]} receiveShadow>
+          <mesh position={[0, 0, -l / 2 - endWallSheetOffset]} castShadow receiveShadow>
             <shapeGeometry args={[wallShapes.front]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
-          <mesh position={[0, 0, l / 2 + endWallSheetOffset]} receiveShadow>
+          <mesh position={[0, 0, l / 2 + endWallSheetOffset]} castShadow receiveShadow>
             <shapeGeometry args={[wallShapes.rear]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
-          <mesh position={[-w / 2 - sideWallSheetOffset, 0, 0]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+          <mesh position={[-w / 2 - sideWallSheetOffset, 0, 0]} rotation={[0, -Math.PI / 2, 0]} castShadow receiveShadow>
             <shapeGeometry args={[wallShapes.left]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
-          <mesh position={[w / 2 + sideWallSheetOffset, 0, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+          <mesh position={[w / 2 + sideWallSheetOffset, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
             <shapeGeometry args={[wallShapes.right]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
-          <mesh position={[0, h, -l / 2 - endWallSheetOffset]} receiveShadow>
+          <mesh position={[0, h, -l / 2 - endWallSheetOffset]} castShadow receiveShadow>
             <shapeGeometry args={[gableShape]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
           <mesh
             position={[0, h, l / 2 + endWallSheetOffset]}
             rotation={[0, Math.PI, 0]}
-            receiveShadow
+            castShadow receiveShadow
           >
             <shapeGeometry args={[gableShape]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
@@ -907,16 +963,16 @@ function WarehouseMesh({
           {[-1, 1].flatMap((end) => [-1, 1].map((side) => (
             <group
               key={`barge-flashing-${end}-${side}`}
-              position={[side * w / 4, h + ridgeRise / 2 + roofSheetOffset + flashingThickness, end * (l / 2 + endWallSheetOffset)]}
+              position={[side * w / 4, h + ridgeRise / 2 + roofSurfaceY + flashingThickness / 2, end * (l / 2 + endWallSheetOffset)]}
               rotation={[0, 0, side < 0 ? roofAngle : -roofAngle]}
             >
               <mesh position={[0, 0, -end * flashingLeg / 2]}>
                 <boxGeometry args={[roofHalfSpan, flashingThickness, flashingLeg]} />
-                <meshPhysicalMaterial {...roofMaterialProps} />
+                <meshPhysicalMaterial {...ridgeMaterialProps} />
               </mesh>
               <mesh position={[0, -flashingLeg / 2, end * flashingThickness / 2]}>
                 <boxGeometry args={[roofHalfSpan, flashingLeg, flashingThickness]} />
-                <meshPhysicalMaterial {...wallMaterialProps} />
+                <meshPhysicalMaterial {...ridgeMaterialProps} />
               </mesh>
             </group>
           )))}
@@ -925,11 +981,11 @@ function WarehouseMesh({
 
       {hasCladding && (enclosureType === "open_sides" || enclosureType === "side_walls") ? (
         <>
-          <mesh position={[-w / 2 - sideWallSheetOffset, 0, 0]} rotation={[0, -Math.PI / 2, 0]} receiveShadow>
+          <mesh position={[-w / 2 - sideWallSheetOffset, 0, 0]} rotation={[0, -Math.PI / 2, 0]} castShadow receiveShadow>
             <shapeGeometry args={[wallShapes.left]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
-          <mesh position={[w / 2 + sideWallSheetOffset, 0, 0]} rotation={[0, Math.PI / 2, 0]} receiveShadow>
+          <mesh position={[w / 2 + sideWallSheetOffset, 0, 0]} rotation={[0, Math.PI / 2, 0]} castShadow receiveShadow>
             <shapeGeometry args={[wallShapes.right]} />
             <meshPhysicalMaterial {...wallMaterialProps} side={DoubleSide} />
           </mesh>
@@ -944,6 +1000,7 @@ export default function WarehouseBuilderScene(props) {
   const { width, length, wallHeight, className = "", printReady = false } = props
   const reduceMotion = useReducedMotion()
   const [hasInteracted, setHasInteracted] = useState(false)
+  const [fitRequest, setFitRequest] = useState(0)
   const [cameraView, setCameraView] = useState("exterior")
   const [sceneVisible, setSceneVisible] = useState(true)
   const plan = props.systemVariant === "atlas" ? getAtlasWarehousePlan(props) : null
@@ -956,7 +1013,7 @@ export default function WarehouseBuilderScene(props) {
   const l = length * scale
   const h = wallHeight * scale
   const ground = useMemo(() => getGroundDimensions(width, length), [length, width])
-  const shadowExtent = Math.max(8, ground.width, ground.length) * 0.72
+  const shadowExtent = Math.max(3, Math.hypot(w, l) * 0.65 + 1)
   const cameraPositions = useMemo(() => {
     const diagonal = Math.sqrt(w ** 2 + l ** 2)
     const distance = Math.max(4.4, diagonal * 1.18)
@@ -988,7 +1045,7 @@ export default function WarehouseBuilderScene(props) {
     <div className={`relative h-[min(46vh,320px)] w-full touch-none overflow-hidden rounded-[2rem] border border-slate-200 ${planView ? "bg-[#edf3f7]" : "bg-[radial-gradient(circle_at_top,_#ffffff_0%,_#edf3f8_58%,_#d8e2eb_100%)]"} shadow-inner sm:h-[460px] lg:h-[640px] ${className}`}>
       {!planView ? <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-[linear-gradient(180deg,rgba(255,255,255,0.95),rgba(255,255,255,0))]" /> : null}
       {!printReady && !planView ? <div
-        className={`pointer-events-none absolute right-4 top-4 z-10 inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/85 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 shadow-sm backdrop-blur transition-all duration-500 ${
+        className={`pointer-events-none absolute bottom-4 left-4 z-10 inline-flex items-center gap-2 rounded-full border border-white/70 bg-white/85 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 shadow-sm backdrop-blur transition-all duration-500 ${
           hasInteracted ? "translate-y-[-0.5rem] opacity-0" : "translate-y-0 opacity-100"
         }`}
       >
@@ -998,14 +1055,16 @@ export default function WarehouseBuilderScene(props) {
       {!printReady ? <div className="absolute left-3 top-3 z-20 flex overflow-hidden rounded-full border border-white/70 bg-white/88 p-1 shadow-sm backdrop-blur sm:left-4 sm:top-4">
         {[
           ["exterior", "Exterior"],
-          ...(plan ? [["plan", "Top / dimensions"]] : []),
+          ...(plan ? [["plan", "Plan"]] : []),
           ["structure", "Structure"],
           ["front", "Front"],
         ].map(([value, label]) => (
           <button
             key={value}
+            aria-pressed={cameraView === value}
             type="button"
             onClick={() => {
+              setFitRequest((count) => count + 1)
               setCameraView(value)
               setHasInteracted(true)
             }}
@@ -1015,9 +1074,12 @@ export default function WarehouseBuilderScene(props) {
           </button>
         ))}
       </div> : null}
-      {!printReady && !planView ? <div className="pointer-events-none absolute bottom-4 left-4 z-10 hidden rounded-full border border-white/70 bg-white/85 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-600 shadow-sm backdrop-blur xl:block">
-        Live 3D build view
-      </div> : null}
+      {!printReady && !planView && hasInteracted ? (
+        <button type="button" onClick={() => setFitRequest((count) => count + 1)}
+          className="absolute bottom-4 left-4 z-10 flex min-h-10 items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 text-xs font-semibold text-slate-800 shadow-sm">
+          <RotateCw aria-hidden="true" className="size-4" /> Reset view
+        </button>
+      ) : null}
       {planView ? <AtlasWarehousePlanViewer key={`${plan.familyCode}-${plan.lengthM}-${props.gableMode}`} plan={plan} /> : <Canvas
         camera={cameraOptions}
         gl={printReady ? { preserveDrawingBuffer: true } : undefined}
@@ -1028,10 +1090,18 @@ export default function WarehouseBuilderScene(props) {
         onPointerDown={() => setHasInteracted(true)}
       >
         <color attach="background" args={["#edf3f8"]} />
-        <ambientLight intensity={1.15} />
+        <StudioLighting />
+        <hemisphereLight args={["#e1efff", "#c2b8ac", 0.57]} />
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.552, 0]} receiveShadow>
+          <planeGeometry args={[shadowExtent * 4, shadowExtent * 4]} />
+          <shadowMaterial transparent opacity={0.16} color="#233952" depthWrite={false} />
+        </mesh>
         <directionalLight
-          position={[5.5, 7.5, 4.8]}
-          intensity={1.5}
+          position={[-shadowExtent * 0.85, shadowExtent * 1.6, shadowExtent * 0.9]}
+          color="#fff4e4"
+          intensity={2.35}
+          shadow-normalBias={0.003}
+          shadow-bias={-0.00005}
           castShadow
           shadow-mapSize-width={2048}
           shadow-mapSize-height={2048}
@@ -1042,9 +1112,9 @@ export default function WarehouseBuilderScene(props) {
           shadow-camera-near={0.1}
           shadow-camera-far={Math.max(40, shadowExtent * 4)}
         />
-        <directionalLight position={[-4.5, 4.5, -3.2]} intensity={0.48} />
-        <spotLight position={[0, 6.4, 2.6]} angle={0.42} penumbra={0.6} intensity={0.46} />
-        <CameraRig position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} manualCameraRef={manualCameraRef} />
+        <directionalLight position={[4.5, 4.5, -3.2]} color="#c3ddff" intensity={0.85} />
+
+        <CameraRig fitRequest={fitRequest} position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} manualCameraRef={manualCameraRef} />
         <WarehouseMesh {...props} structureView={cameraView === "structure"} />
         <ContactShadows
           position={[0, -0.53, 0]}
