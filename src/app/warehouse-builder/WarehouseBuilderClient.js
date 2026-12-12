@@ -262,6 +262,7 @@ function PrimaryFinishControls({
   isAtlasWarehouse,
   steelFinish,
   gableMode,
+  sheetingPrices,
   cladding,
   enclosureType,
   updateField,
@@ -290,6 +291,7 @@ function PrimaryFinishControls({
         </div>
         <div>
           <label className="text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500">Sheeting add-ons</label>
+          <p className="mt-1 text-xs text-slate-600">Change to your current price, excl. VAT</p>
           <div className="mt-2 grid grid-cols-2 gap-3">
             {ATLAS_WAREHOUSE_SHEETING_OPTIONS.map((option) => (
               <button
@@ -300,14 +302,17 @@ function PrimaryFinishControls({
                   updateField("gableMode", option.value)
                   if (option.value !== "structure_only" && cladding === "None") updateField("cladding", "IBR")
                 }}
-                className={`relative flex min-h-16 items-center gap-2 rounded-xl border bg-white py-2 pl-2 pr-6 text-left text-xs font-semibold leading-4 transition ${gableMode === option.value
+                className={`relative flex min-w-0 flex-col items-start gap-1 rounded-xl border bg-white p-2 min-[400px]:flex-row min-[400px]:items-center text-left text-xs font-semibold leading-4 transition ${gableMode === option.value
                   ? "border-[var(--builder-accent)] bg-white text-slate-950 ring-1 ring-inset ring-[var(--builder-accent)]"
                   : "border-slate-200 text-slate-700 hover:border-slate-400"}`}
               >
-                <span className="relative h-11 w-14 shrink-0 overflow-hidden">
+                <span className="relative h-11 w-11 shrink-0 overflow-hidden">
                   <Image src={ENCLOSURE_IMAGE_MAP[option.value === "fully_enclosed" ? "side_walls" : option.value]} alt="" fill sizes="56px" className="object-contain p-1" />
                 </span>
-                <span>{option.label}</span>
+                <span className="min-w-0 [overflow-wrap:anywhere]">
+                  <span className="block pr-2">{option.label}</span>
+                  <span className="mt-1 block text-[11px] font-medium tabular-nums text-blue-700">{sheetingPrices[option.value]}</span>
+                </span>
                 {gableMode === option.value && (
                   <CheckIcon aria-hidden="true" className="absolute right-1.5 top-1.5 size-3.5 stroke-[2.5] text-blue-700" />
                 )}
@@ -737,6 +742,22 @@ export default function WarehouseBuilderClient() {
 
   const budgetValue =
     estimate.pricing.estimatedTotal ?? estimate.pricing.baseTotal ?? estimate.pricing.totalInclVat
+  const sheetingPrices = useMemo(() => {
+    if (!isAtlasWarehouse) return {}
+    return Object.fromEntries(ATLAS_WAREHOUSE_SHEETING_OPTIONS.map(({ value }) => {
+      if (value === estimateInput.gableMode) return [value, "Selected"]
+      const { pricing } = calculateAtlasWarehouseEstimate({
+        ...estimateInput,
+        gableMode: value,
+        cladding: value === "structure_only" ? "None" : estimateInput.sheetingFinish === "chromadek" ? "Chromadek" : "IBR",
+      })
+      const total = pricing.estimatedTotal ?? pricing.baseTotal ?? pricing.totalInclVat
+      const delta = Math.round(total) - Math.round(budgetValue)
+      if (!Number.isFinite(delta)) return [value, ""]
+      return [value, delta === 0 ? "Same price" : `${delta > 0 ? "+" : "−"}${formatCurrency(Math.abs(delta))}`]
+    }))
+  }, [budgetValue, estimateInput, isAtlasWarehouse])
+
   useEffect(() => {
     if (!configurationReady || !Number.isFinite(budgetValue) || budgetValue <= 0 ||
       typeof IntersectionObserver === "undefined" || !builderRef.current) return
@@ -1402,6 +1423,7 @@ export default function WarehouseBuilderClient() {
                         isAtlasWarehouse={isAtlasWarehouse}
                         steelFinish={config.steelFinish}
                         gableMode={config.gableMode}
+                        sheetingPrices={sheetingPrices}
                         cladding={config.cladding}
                         enclosureType={config.enclosureType}
                         updateField={updateField}
@@ -1750,7 +1772,7 @@ export default function WarehouseBuilderClient() {
                         >
                           {(isAtlasWarehouse ? ATLAS_WAREHOUSE_SHEETING_OPTIONS : WAREHOUSE_ENCLOSURE_OPTIONS).map((option) => (
                             <option key={option.value} value={option.value}>
-                              {option.label}
+                              {option.label}{isAtlasWarehouse && sheetingPrices[option.value] ? ` · ${sheetingPrices[option.value]}` : ""}
                             </option>
                           ))}
                         </BuilderSelect>
