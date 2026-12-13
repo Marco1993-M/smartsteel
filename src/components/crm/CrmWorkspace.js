@@ -1,5 +1,7 @@
 "use client"
 
+import { missingLeadFields, saveLeadFields, storeCrmData } from "../../lib/crmPersistence.mjs"
+
 import { crmWhatsAppNumber } from "../../lib/crmWhatsApp.mjs"
 import { getOsAuthHeaders } from "../../lib/osClientAuth"
 
@@ -153,10 +155,6 @@ function readLocalNextActions() {
   }
 }
 
-function writeLocalNextActions(nextActions) {
-  if (typeof window === "undefined") return
-  window.localStorage.setItem(NEXT_ACTION_STORAGE_KEY, JSON.stringify(nextActions))
-}
 
 function readFallbackFields() {
   if (typeof window === "undefined") return {}
@@ -168,10 +166,6 @@ function readFallbackFields() {
   }
 }
 
-function writeFallbackFields(data) {
-  if (typeof window === "undefined") return
-  window.localStorage.setItem(CRM_FALLBACK_STORAGE_KEY, JSON.stringify(data))
-}
 
 function readStoredEstimates() {
   if (typeof window === "undefined") return {}
@@ -183,10 +177,6 @@ function readStoredEstimates() {
   }
 }
 
-function writeStoredEstimates(data) {
-  if (typeof window === "undefined") return
-  window.localStorage.setItem(CRM_ESTIMATES_STORAGE_KEY, JSON.stringify(data))
-}
 
 function readStoredInvoices() {
   if (typeof window === "undefined") return {}
@@ -198,10 +188,6 @@ function readStoredInvoices() {
   }
 }
 
-function writeStoredInvoices(data) {
-  if (typeof window === "undefined") return
-  window.localStorage.setItem(CRM_INVOICES_STORAGE_KEY, JSON.stringify(data))
-}
 
 function readLeadSnapshots() {
   if (typeof window === "undefined") return []
@@ -582,6 +568,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
   const [invoicingLead, setInvoicingLead] = useState(null)
   const [dailyTasks, setDailyTasks] = useState([])
   const [tasksLoading, setTasksLoading] = useState(true)
+  const unavailableFields = useRef(new Set())
   const [crmLoadWarning, setCrmLoadWarning] = useState("")
   const [followUpSequencesByLead, setFollowUpSequencesByLead] = useState({})
 
@@ -618,6 +605,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       }
       setCrmLoadWarning("Live CRM connection issue. Showing cached lead data where available.")
     } else {
+      unavailableFields.current = missingLeadFields(data?.[0], CRM_FALLBACK_FIELDS)
       const fallbackActions = readLocalNextActions()
       const fallbackFields = readFallbackFields()
       const fallbackEstimates = readStoredEstimates()
@@ -722,27 +710,36 @@ export default function CrmWorkspace({ mode = "legacy" }) {
     router.replace("/login")
   }
 
+  const saveLead = (values, send) =>
+    saveLeadFields(buildLeadPersistencePayload(values), unavailableFields.current, CRM_FALLBACK_FIELDS, send)
+
+  const storeFallback = (key, values) => {
+    if (!storeCrmData(key, values, [CRM_LEADS_SNAPSHOT_STORAGE_KEY, CRM_TASKS_SNAPSHOT_STORAGE_KEY])) {
+      setCrmLoadWarning("Supabase saved the supported fields. Browser storage is unavailable, so local field changes may be lost on refresh.")
+    }
+  }
+
   const persistFallbackNextAction = (leadId, nextAction) => {
     const updatedFallbacks = {
       ...nextActionFallbacks,
       [leadId]: nextAction,
     }
     setNextActionFallbacks(updatedFallbacks)
-    writeLocalNextActions(updatedFallbacks)
+    storeFallback(NEXT_ACTION_STORAGE_KEY, updatedFallbacks)
   }
 
-  const persistFallbackFields = (leadId, values) => {
+  const persistFallbackFields = (leadId, values, fields) => {
     const updatedFallbacks = {
       ...fallbackFieldValues,
       [leadId]: {
         ...(fallbackFieldValues[leadId] || {}),
         ...Object.fromEntries(
-          CRM_FALLBACK_FIELDS.map((field) => [field, values[field] || ""])
+          fields.map((field) => [field, values[field] ?? ""])
         ),
       },
     }
     setFallbackFieldValues(updatedFallbacks)
-    writeFallbackFields(updatedFallbacks)
+    storeFallback(CRM_FALLBACK_STORAGE_KEY, updatedFallbacks)
   }
 
   const clearFallbackFields = (leadId, fields = CRM_FALLBACK_FIELDS) => {
@@ -757,7 +754,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       updatedFallbacks[leadId] = updatedLeadFallback
     }
     setFallbackFieldValues(updatedFallbacks)
-    writeFallbackFields(updatedFallbacks)
+    storeFallback(CRM_FALLBACK_STORAGE_KEY, updatedFallbacks)
   }
 
   const clearFallbackNextAction = (leadId) => {
@@ -765,7 +762,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
     const updatedFallbacks = { ...nextActionFallbacks }
     delete updatedFallbacks[leadId]
     setNextActionFallbacks(updatedFallbacks)
-    writeLocalNextActions(updatedFallbacks)
+    storeFallback(NEXT_ACTION_STORAGE_KEY, updatedFallbacks)
   }
 
   const setStoredEstimatesForLead = (leadId, estimates, { requireLocalSave = false } = {}) => {
@@ -773,25 +770,24 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       ...leadEstimates,
       [leadId]: estimates,
     }
-    try {
-      writeStoredEstimates(updated)
-    } catch (error) {
-      if (error?.name !== "QuotaExceededError") throw error
-      if (requireLocalSave) {
-        throw new Error("The live save failed and this browser’s estimate storage is full. Your edits are still open. Reconnect and retry the save.")
-      }
-      // Supabase already confirmed the change. A full browser cache must not turn it into a failed save.
+    const stored = storeCrmData(CRM_ESTIMATES_STORAGE_KEY, updated,
+      requireLocalSave ? [CRM_LEADS_SNAPSHOT_STORAGE_KEY, CRM_TASKS_SNAPSHOT_STORAGE_KEY] : [])
+    if (!stored && requireLocalSave) {
+      throw new Error("The live save failed and browser storage is unavailable. Your edits are still open. Reconnect and retry the save.")
     }
     setLeadEstimates(updated)
   }
 
-  const setStoredInvoicesForLead = (leadId, invoices) => {
-    const updated = {
-      ...leadInvoices,
-      [leadId]: invoices,
+  const setStoredInvoicesForLead = (leadId, invoices, requireLocalSave = false) => {
+    const updated = { ...leadInvoices, [leadId]: invoices }
+    const stored = storeCrmData(CRM_INVOICES_STORAGE_KEY, updated,
+      requireLocalSave ? [CRM_LEADS_SNAPSHOT_STORAGE_KEY, CRM_TASKS_SNAPSHOT_STORAGE_KEY] : [])
+    if (!stored && requireLocalSave) {
+      alert("Invoice was not saved. Live storage and browser storage are unavailable. Keep your edits open and retry.")
+      return false
     }
     setLeadInvoices(updated)
-    writeStoredInvoices(updated)
+    return true
   }
 
   const logLeadActivity = async (activity) => {
@@ -826,28 +822,11 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       ? leads.find((lead) => lead.id === normalizedLead.id)
       : null
 
-    const persistLead = async (payload) => {
-      const persistencePayload = buildLeadPersistencePayload(payload)
-      if (isNew) {
-        return supabase.from("leads").insert([persistencePayload]).select()
-      }
-
-      return supabase.from("leads").update(persistencePayload).eq("id", normalizedLead.id)
-    }
-
+    const response = await saveLead(normalizedLead, payload => isNew
+      ? supabase.from("leads").insert([payload]).select()
+      : supabase.from("leads").update(payload).eq("id", normalizedLead.id))
+    const { unsupportedFields } = response
     if (isNew) {
-      let response = await persistLead(normalizedLead)
-      const unsupportedFields = []
-
-      while (response.error) {
-        const missingColumn = parseMissingColumn(response.error)
-        if (!missingColumn || !CRM_FALLBACK_FIELDS.includes(missingColumn)) break
-        unsupportedFields.push(missingColumn)
-        const fallbackPayload = { ...normalizedLead }
-        unsupportedFields.forEach((field) => delete fallbackPayload[field])
-        response = await supabase.from("leads").insert([buildLeadPersistencePayload(fallbackPayload)]).select()
-      }
-
       if (response.error) {
         alert("Error adding lead: " + response.error.message)
         return false
@@ -867,7 +846,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
         clearFallbackNextAction(savedLead.id)
       }
       if (unsupportedFields.length > 0) {
-        persistFallbackFields(savedLead.id, normalizedLead)
+        persistFallbackFields(savedLead.id, normalizedLead, unsupportedFields)
       } else {
         clearFallbackFields(savedLead.id)
       }
@@ -890,24 +869,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       return true
     }
 
-    let error = null
-    let updateResult = await persistLead(normalizedLead)
-    const unsupportedFields = []
-
-    while (updateResult.error) {
-      const missingColumn = parseMissingColumn(updateResult.error)
-      if (!missingColumn || !CRM_FALLBACK_FIELDS.includes(missingColumn)) break
-      unsupportedFields.push(missingColumn)
-      const fallbackPayload = { ...normalizedLead }
-      unsupportedFields.forEach((field) => delete fallbackPayload[field])
-      updateResult = await supabase
-        .from("leads")
-        .update(buildLeadPersistencePayload(fallbackPayload))
-        .eq("id", normalizedLead.id)
-    }
-
-    error = updateResult.error
-
+    const { error } = response
     if (error) {
       alert("Error saving lead: " + error.message)
       return false
@@ -919,7 +881,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       clearFallbackNextAction(normalizedLead.id)
     }
     if (unsupportedFields.length > 0) {
-      persistFallbackFields(normalizedLead.id, normalizedLead)
+      persistFallbackFields(normalizedLead.id, normalizedLead, unsupportedFields)
     } else {
       clearFallbackFields(normalizedLead.id)
     }
@@ -999,7 +961,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       })
     }
     setEditingLead(null)
-    return updatedEstimate
+    return true
   }
 
   const handleDeleteLead = async (id) => {
@@ -1164,25 +1126,8 @@ export default function CrmWorkspace({ mode = "legacy" }) {
         next_action: `Awaiting the client's review of ${updatedEstimate.title || `estimate V${estimate.version_no || 1}`}.`,
         client_follow_up_state: "awaiting_reply",
       }
-      const leadPersistencePayload = { ...leadUpdate }
-      const unsupportedFields = []
-      let leadUpdateResult
-
-      while (true) {
-        leadUpdateResult = await supabase
-          .from("leads")
-          .update(leadPersistencePayload)
-          .eq("id", lead.id)
-          .select()
-        if (!leadUpdateResult.error) break
-
-        const missingColumn = parseMissingColumn(leadUpdateResult.error)
-        if (!missingColumn || !CRM_FALLBACK_FIELDS.includes(missingColumn)) break
-        unsupportedFields.push(missingColumn)
-        delete leadPersistencePayload[missingColumn]
-      }
-
-      const { data: updatedLeadRows, error: leadUpdateError } = leadUpdateResult
+      const { data: updatedLeadRows, error: leadUpdateError, unsupportedFields } = await saveLead(leadUpdate,
+        payload => supabase.from("leads").update(payload).eq("id", lead.id).select())
 
       if (leadUpdateError) {
         alert(`Estimate marked as sent, but the lead could not be moved to Quoted: ${leadUpdateError.message}`)
@@ -1190,7 +1135,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       }
 
       if (unsupportedFields.length > 0) {
-        persistFallbackFields(lead.id, { ...lead, ...leadUpdate })
+        persistFallbackFields(lead.id, leadUpdate, unsupportedFields)
       }
 
       const updatedLead = updatedLeadRows?.[0] || { ...lead, ...leadUpdate }
@@ -1437,37 +1382,15 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       estimate_request: updatedLead.estimate_request,
     }
 
-    const updateResult = await supabase.from("leads").update(updatePayload).eq("id", leadId)
-    if (updateResult.error) {
-      const unsupportedColumns = []
-      let retryResult = updateResult
-
-      while (retryResult.error) {
-        const missingColumn = parseMissingColumn(retryResult.error)
-        if (!missingColumn || !CRM_FALLBACK_FIELDS.includes(missingColumn)) break
-        unsupportedColumns.push(missingColumn)
-        const fallbackPayload = { ...updatePayload }
-        unsupportedColumns.forEach((field) => delete fallbackPayload[field])
-        retryResult = await supabase.from("leads").update(buildLeadPersistencePayload(fallbackPayload)).eq("id", leadId)
-      }
-
-      if (retryResult.error) {
-        alert("Estimate saved, but lead update failed: " + retryResult.error.message)
-      } else {
-        if (unsupportedColumns.includes("next_action")) {
-          persistFallbackNextAction(leadId, updatedLead.next_action)
-        } else {
-          clearFallbackNextAction(leadId)
-        }
-        if (unsupportedColumns.length > 0) {
-          persistFallbackFields(leadId, updatedLead)
-        } else {
-          clearFallbackFields(leadId)
-        }
-      }
+    const { error: updateError, unsupportedFields } = await saveLead(updatePayload,
+      payload => supabase.from("leads").update(payload).eq("id", leadId))
+    if (updateError) {
+      alert("Estimate saved, but lead update failed: " + updateError.message)
     } else {
-      clearFallbackNextAction(leadId)
-      clearFallbackFields(leadId)
+      if (unsupportedFields.includes("next_action")) persistFallbackNextAction(leadId, updatedLead.next_action)
+      else clearFallbackNextAction(leadId)
+      if (unsupportedFields.length) persistFallbackFields(leadId, updatedLead, unsupportedFields)
+      else clearFallbackFields(leadId, Object.keys(updatePayload))
     }
 
     setLeads((prev) => prev.map((lead) => (lead.id === leadId ? updatedLead : lead)))
@@ -1596,12 +1519,13 @@ export default function CrmWorkspace({ mode = "legacy" }) {
               created_at: new Date().toISOString(),
               ...invoicePayload,
             }
-        setStoredInvoicesForLead(
+        if (!setStoredInvoicesForLead(
           leadId,
           isInvoiceUpdate
             ? existingForLead.map((invoice) => (invoice.id === savedInvoice.id ? savedInvoice : invoice))
-            : [savedInvoice, ...existingForLead]
-        )
+            : [savedInvoice, ...existingForLead],
+          true
+        )) return null
         break
       }
 
