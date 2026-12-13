@@ -5,8 +5,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { ContactShadows, OrbitControls } from "@react-three/drei"
 import { RotateCw } from "lucide-react"
 import { useReducedMotion } from "framer-motion"
-import { useEffect, useMemo, useRef, useState } from "react"
-import { DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, LinearMipmapLinearFilter, PMREMGenerator, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
+import { CanvasTexture, DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, LinearMipmapLinearFilter, PMREMGenerator, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
 import { ATLAS_W06_PROFILES } from "../../lib/atlasW06Geometry"
 import { ATLAS_W08_PROFILES } from "../../lib/atlasW08Geometry"
 import { ATLAS_W10_PROFILES } from "../../lib/atlasW10Geometry"
@@ -25,6 +25,9 @@ const ATLAS_PROFILES_BY_SPAN = {
 }
 
 const SCENE_SCALE = 0.18
+// The steel geometry starts at local y = 0. Build the slab down from that plane.
+const FLOOR_Y = -0.55
+const SLAB_DEPTH = 0.1 * SCENE_SCALE
 const MIN_GROUND_SIZE = 9
 const GROUND_MARGIN_M = 10
 
@@ -143,55 +146,144 @@ function LippedChannelBetween({ start, end, profile, scale, materialProps, backT
   )
 }
 
-function AtlasEaveConnection({ side, scale, materialProps, boltMaterialProps }) {
-  const plateLength = 0.28 * scale
-  const plateHeight = 0.2 * scale
-  const plateThickness = Math.max(0.012 * scale, 0.0025)
-  const boltRadius = Math.max(0.018 * scale, 0.0025)
-  const boltDepth = plateThickness + 0.003
-  const geometry = useMemo(() => {
-    const x = (value) => value * side
+// PC38 and PC36 reference shapes in W08 mm. Other spans use proportional
+// visual proxies based on the member webs, not fabrication dimensions.
+function w08Profile(ridge, pitch) {
+  const c = Math.cos(pitch), s = Math.sin(pitch)
+  const bolts = []
+  if (ridge) {
+    const reach = 685 * c
+    for (const side of [-1, 1]) {
+      for (const along of [119, 239, 585]) {
+        for (const down of [55, 145]) bolts.push([side * (along * c - down * s), -along * s - down * c])
+      }
+      for (const along of [344, 485]) bolts.push([side * (along * c - 74 * s), -along * s - 74 * c])
+    }
+    return {
+      outline: [[0, 0], [reach, -685*s], [610, -370], [-610, -370], [-reach, -685*s]],
+      folds: [[0, 1, 75], [4, 0, 75], [2, 3, 75]],
+      bolts,
+    }
+  }
+  for (const along of [60, 180, 909, 1029]) {
+    for (const down of [55, 145]) bolts.push([along*c + down*s, along*s - down*c])
+  }
+  for (const x of [55, 145]) for (const y of [-253, -373]) bolts.push([x, y])
+  return {
+    outline: [[0, 0], [1089*c, 1089*s], [1089*c + 200*s, 1089*s - 200*c], [200, -433], [0, -433]],
+    folds: [[0, 1, 50], [2, 3, 50], [4, 0, 50]],
+    bolts,
+  }
+}
+
+// The photos show branding absent from the flat patterns. Mask the web
+// so the scene behind the letters is visible without extruding every glyph.
+function bracketStencil(ridge, mirrored, code) {
+  const canvas = document.createElement("canvas")
+  canvas.width = 2048
+  canvas.height = 512
+  const ctx = canvas.getContext("2d")
+  ctx.fillStyle = "white"
+  ctx.fillRect(0, 0, 2048, 512)
+  ctx.translate(1024, 256)
+  ctx.scale(mirrored ? -4 : 4, 4)
+  ctx.fillStyle = ctx.strokeStyle = "black"
+  ctx.textAlign = "center"
+  if (ridge) {
+    ctx.font = "900 46px Arial"
+    ctx.fillText("SMARTSTEEL.CO.ZA", 0, 16, 468)
+  } else {
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.roundRect(-41, -55, 82, 82, 11)
+    ctx.stroke()
+    ctx.beginPath()
+    ctx.moveTo(-24, 9)
+    ctx.lineTo(-11, -31)
+    ctx.quadraticCurveTo(0, -46, 11, -31)
+    ctx.lineTo(24, 9)
+    ctx.lineTo(11, 9)
+    ctx.lineTo(0, -29)
+    ctx.lineTo(-11, 9)
+    ctx.fill()
+    ctx.font = "bold 29px Arial"
+    ctx.fillText(code, 0, 55)
+  }
+  const map = new CanvasTexture(canvas)
+  map.repeat.set(1 / 512, 1 / 128)
+  map.offset.set(0.5 - (ridge ? 0 : 301) / 512, 0.5 + (ridge ? 320 : code === "W08" ? 296 : 279) / 128)
+  map.anisotropy = 4
+  return map
+}
+
+function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x, y, material }) {
+  const code = "W" + String(width).padStart(2, "0")
+  const { column, rafter } = ATLAS_PROFILES_BY_SPAN[width]
+  const ratio = (ridge ? rafter.webMm : Math.max(column.webMm, rafter.webMm)) / 200
+  const mm = SCENE_SCALE / 1000
+  // Clear the paired W15 channels and the transverse W12 ridge member.
+  const webOffset = width === 15 ? 137 : ridge && width === 12 ? 63 : -rafter.flangeMm / 2 - 3
+  const grain = useMemo(() => {
+    const texture = material.map.clone()
+    texture.repeat.multiplyScalar(mm)
+    return texture
+  }, [material.map, mm])
+  useEffect(() => () => grain.dispose(), [grain])
+  const stencil = useMemo(() => bracketStencil(ridge, mirrored, code), [ridge, mirrored, code])
+  useEffect(() => () => stencil.dispose(), [stencil])
+  const { web, backing, folds, bolts, extrusion, face } = useMemo(() => {
+    const profile = w08Profile(ridge, pitch)
     const shape = new Shape()
-    shape.moveTo(x(0), -plateHeight * 0.52)
-    shape.lineTo(x(-plateLength * 0.36), -plateHeight * 0.52)
-    shape.lineTo(x(-plateLength), plateHeight * 0.48)
-    shape.lineTo(x(-plateLength * 0.76), plateHeight * 0.62)
-    shape.lineTo(x(-plateLength * 0.2), plateHeight * 0.08)
-    shape.lineTo(x(0), plateHeight * 0.08)
+    profile.outline.forEach(([u, v], index) => index ? shape.lineTo(u, v) : shape.moveTo(u, v))
     shape.closePath()
-
-    const plateGeometry = new ExtrudeGeometry(shape, {
-      depth: plateThickness,
-      bevelEnabled: false,
-      curveSegments: 1,
-    })
-    plateGeometry.translate(0, 0, -plateThickness / 2)
-    plateGeometry.computeVertexNormals()
-    return plateGeometry
-  }, [plateHeight, plateLength, plateThickness, side])
-  const boltPositions = [
-    [-plateLength * 0.28 * side, -plateHeight * 0.28],
-    [-plateLength * 0.68 * side, plateHeight * 0.28],
-  ]
-
-  useEffect(() => () => geometry.dispose(), [geometry])
-
+    const web = [], folds = [], bolts = []
+    for (const z of frames) {
+      const base = new Matrix4().makeTranslation(x, y, z + webOffset * mm)
+        .scale(new Vector3((mirrored ? -1 : 1) * mm * ratio, mm * ratio, mm))
+      web.push(base)
+      for (const [i, j, depth] of profile.folds) {
+        const [u, v] = profile.outline[i]
+        const [a, b] = profile.outline[j]
+        folds.push(base.clone().multiply(new Matrix4().makeTranslation((u+a)/2, (v+b)/2, -depth/2))
+          .multiply(new Matrix4().makeRotationZ(Math.atan2(b-v, a-u)))
+          .scale(new Vector3(Math.hypot(a-u, b-v), 2, depth)))
+      }
+      for (const [u, v] of profile.bolts) {
+        const onColumn = !ridge && v < -200
+        bolts.push(base.clone().multiply(new Matrix4().makeTranslation(u, v, onColumn && webOffset < 0 ? 4 - webOffset : 9))
+          .multiply(new Matrix4().makeRotationX(Math.PI/2)))
+      }
+    }
+    // A dark recess keeps the stencil legible against steel directly behind it.
+    const backing = width === 8 ? [] : web.map(matrix => matrix.clone().multiply(new Matrix4().makeTranslation(0, 0, 1)))
+    return { web, backing, folds, bolts, extrusion: [shape, { depth: 2, bevelEnabled: false }], face: [shape] }
+  }, [ridge, pitch, frames, x, y, mirrored, mm, ratio, webOffset, width])
+  const finish = { color: material.color, metalness: material.metalness, roughness: 0.44, envMapIntensity: 1.2 }
   return (
-    <group>
-      <mesh geometry={geometry} castShadow>
-        <meshPhysicalMaterial {...materialProps} side={DoubleSide} />
-      </mesh>
-      {boltPositions.map(([x, y], index) => (
-        <mesh key={`${x}-${y}-${index}`} position={[x, y, plateThickness / 2 + 0.002]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[boltRadius, boltRadius, boltDepth, 12]} />
-          <meshPhysicalMaterial {...boltMaterialProps} />
-        </mesh>
-      ))}
-    </group>
+    <>
+      <FittingBatch matrices={web}>
+        <extrudeGeometry args={extrusion} />
+        <meshStandardMaterial {...finish} map={grain} roughnessMap={grain} alphaMap={stencil} alphaTest={0.5} side={DoubleSide} />
+      </FittingBatch>
+      {backing.length > 0 && (
+        <FittingBatch matrices={backing} shadow>
+          <shapeGeometry args={face} />
+          <meshBasicMaterial color="#36444d" side={DoubleSide} />
+        </FittingBatch>
+      )}
+      <FittingBatch matrices={folds}>
+        <boxGeometry />
+        <meshStandardMaterial {...finish} side={DoubleSide} />
+      </FittingBatch>
+      <FittingBatch matrices={bolts}>
+        <cylinderGeometry args={[10, 10, 9, 6]} />
+        <meshStandardMaterial color="#8c969d" metalness={0.7} roughness={0.32} side={DoubleSide} />
+      </FittingBatch>
+    </>
   )
 }
 
-function createSteelSurfaceMap() {
+function createSteelSurfaceMap(finish) {
   const size = 128
   const data = new Uint8Array(size * size * 4)
   const crystals = Array.from({ length: 54 }, (_, index) => {
@@ -227,7 +319,11 @@ function createSteelSurfaceMap() {
       const crystalEdge = Math.sqrt(secondDistance) - Math.sqrt(nearestDistance)
       const edgeHighlight = crystalEdge < 1.15 ? 18 : 0
       const fineVariation = Math.sin(x * 1.91 + y * 2.37) * 2.5
-      const value = Math.max(98, Math.min(180, crystalTone + edgeHighlight + fineVariation))
+      const grain = Math.sin(x * 12.7 + y * 8.1) * 5 + fineVariation
+      const spangle = crystalTone - 135 + edgeHighlight
+      const value = Math.min(255, Math.round(214 + grain + (
+        finish === "Galv" ? spangle * 0.55 : finish === "ZAM" ? spangle * 0.23 : Math.sin(x * 1.7) * 6
+      )))
       data[index] = value
       data[index + 1] = value
       data[index + 2] = value
@@ -238,8 +334,12 @@ function createSteelSurfaceMap() {
   const texture = new DataTexture(data, size, size)
   texture.wrapS = RepeatWrapping
   texture.wrapT = RepeatWrapping
-  texture.repeat.set(5, 5)
-  texture.minFilter = LinearFilter
+  // Channel UVs use scene units. Keep the zinc grain fine at close range.
+  const repeat = finish === "Galv" ? 55 : 79
+  texture.repeat.set(repeat, repeat)
+  texture.generateMipmaps = true
+  texture.minFilter = LinearMipmapLinearFilter
+  texture.anisotropy = 4
   texture.magFilter = LinearFilter
   texture.needsUpdate = true
   return texture
@@ -391,7 +491,7 @@ function createWallShape({ span, height, garagePositions, pedestrianPositions, g
   return shape
 }
 
-function CameraRig({ position, target, bounds, controlsRef, manualCameraRef, fitRequest }) {
+function CameraRig({ architecturalView, position, target, bounds, controlsRef, manualCameraRef, fitRequest }) {
   const { camera, size } = useThree()
   const movingRef = useRef(true)
   const destination = useMemo(() => {
@@ -408,12 +508,12 @@ function CameraRig({ position, target, bounds, controlsRef, manualCameraRef, fit
         for (const z of [-bounds[2] / 2, bounds[2] / 2]) {
           const corner = new Vector3(x, y, z)
           distance = Math.max(distance, corner.dot(direction) + Math.max(
-            Math.abs(corner.dot(right)) / (tanH * 0.8),
+            Math.abs(corner.dot(right)) / (tanH * (architecturalView && size.width > 600 ? 0.89 : 0.8)),
             Math.abs(corner.dot(up)) / (tanV * 0.72),
           ))
         }
     return centre.addScaledVector(direction, distance)
-  }, [position, target, bounds, camera.fov, size.width, size.height])
+  }, [architecturalView, position, target, bounds, camera.fov, size.width, size.height])
   const targetDestination = useMemo(() => new Vector3(...target), [target])
 
   useEffect(() => {
@@ -439,6 +539,104 @@ function CameraRig({ position, target, bounds, controlsRef, manualCameraRef, fit
   })
 
   return null
+}
+
+// Illustrative fittings in mm, not fabrication or anchor setting-out dimensions.
+// Batch each repeated part across the whole building, including long runs.
+function FittingBatch({ matrices, children, shadow = false, lift = 0 }) {
+  const ref = useRef(null)
+  useLayoutEffect(() => {
+    const mesh = ref.current
+    matrices.forEach((matrix, index) => mesh.setMatrixAt(index, lift ? matrix.clone().multiply(new Matrix4().makeTranslation(0, lift, 0)) : matrix))
+    mesh.instanceMatrix.needsUpdate = true
+    mesh.computeBoundingSphere()
+  }, [matrices, lift])
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, matrices.length]} castShadow={!shadow} receiveShadow={!shadow}>
+      {children}
+    </instancedMesh>
+  )
+}
+
+const BASE_MM = 6
+const BRACE_INSET_MM = 170
+
+function AtlasFootings({ frames, bracedBays, width, height, column }) {
+  const mm = SCENE_SCALE / 1000
+  const plateWidth = column.webMm + 20
+  const plateDepth = column.flangeMm + 78
+  const fittings = useMemo(() => {
+    const plates = [], anchors = [], contacts = [], tabs = [], heads = []
+    const place = (x, y, z) => new Matrix4().makeTranslation(x, y, z)
+    const sides = [-1, 1]
+    for (const x of [-width / 2, width / 2]) {
+      for (const z of frames) {
+        contacts.push(place(x, mm * 0.4, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)))
+        for (const side of sides) {
+          plates.push(place(x, BASE_MM * mm / 2, z + side * plateDepth * mm / 2))
+          for (const sign of sides) {
+            anchors.push(place(x + sign * (plateWidth / 2 - 32) * mm, BASE_MM * mm, z + side * (plateDepth - 39) * mm))
+          }
+        }
+      }
+      for (const bay of bracedBays) {
+        for (const direction of sides) {
+          const z = frames[direction === 1 ? bay : bay + 1]
+          for (const end of sides) {
+            const y = end === 1 ? height - BRACE_INSET_MM * mm : BRACE_INSET_MM * mm
+            const face = direction * end
+            const tabX = x + face * 3 * mm
+            tabs.push(place(tabX, y, z + direction * (column.flangeMm + 136) * mm / 2))
+            for (const offset of [24, 92]) {
+              const rise = offset * (height - 2 * BRACE_INSET_MM * mm) / (frames[bay + 1] - frames[bay] - 2 * column.flangeMm * mm)
+              heads.push(place(x + face * 11 * mm, y - end * rise * mm, z + direction * (column.flangeMm + offset) * mm).multiply(new Matrix4().makeRotationZ(Math.PI / 2)))
+            }
+          }
+        }
+      }
+    }
+    return { plates, anchors, contacts, tabs, heads }
+  }, [frames, bracedBays, width, height, column, mm, plateWidth, plateDepth])
+  const shade = useMemo(() => {
+    const pixels = new Uint8Array(64 * 64 * 4)
+    for (let i = 0; i < 4096; i++) {
+      const d = Math.max(Math.abs(i % 64 - 31.5), Math.abs(Math.floor(i / 64) - 31.5))
+      pixels[i * 4 + 3] = Math.min(85, (32 - d) ** 2 * 1.5)
+    }
+    const map = new DataTexture(pixels, 64, 64)
+    map.magFilter = LinearFilter
+    map.needsUpdate = true
+    return map
+  }, [])
+  useEffect(() => () => shade.dispose(), [shade])
+  const zinc = { color: "#c1c6c8", metalness: 0.71, roughness: 0.42, envMapIntensity: 1.2 }
+  return (
+    <>
+      <FittingBatch matrices={fittings.contacts} shadow>
+        <planeGeometry args={[plateWidth * mm * 1.3, plateDepth * mm * 2.6]} />
+        <meshBasicMaterial map={shade} transparent depthWrite={false} />
+      </FittingBatch>
+      <FittingBatch matrices={fittings.plates}>
+        <boxGeometry args={[plateWidth * mm, BASE_MM * mm, plateDepth * mm]} />
+        <meshStandardMaterial {...zinc} />
+      </FittingBatch>
+      {/* Washer, hex nut and exposed M12 stud share one placement per anchor. */}
+      {[[13, 3, 16, 1.5], [11, 10, 6, 8], [6, 7, 12, 16.5]].map(([radius, depth, segments, lift]) => (
+        <FittingBatch key={radius} matrices={fittings.anchors} lift={lift * mm}>
+          <cylinderGeometry args={[radius * mm, radius * mm, depth * mm, segments]} />
+          <meshStandardMaterial {...zinc} color={segments === 6 ? "#d9dcde" : "#979da1"} />
+        </FittingBatch>
+      ))}
+      <FittingBatch matrices={fittings.tabs}>
+        <boxGeometry args={[6 * mm, 270 * mm, (column.flangeMm + 136) * mm]} />
+        <meshStandardMaterial {...zinc} />
+      </FittingBatch>
+      <FittingBatch matrices={fittings.heads}>
+        <cylinderGeometry args={[10 * mm, 10 * mm, 8 * mm, 6]} />
+        <meshStandardMaterial {...zinc} />
+      </FittingBatch>
+    </>
+  )
 }
 
 function WarehouseMesh({
@@ -558,10 +756,17 @@ function WarehouseMesh({
   const selectedSheetingColor = WAREHOUSE_SHEETING_COLORS.find((option) => option.value === sheetingColor)
   const roofColor = selectedSheetingColor?.hex || (isAtlas ? "#6689a3" : "#b91c1c")
   const wallColor = roofColor
-  const steelColor = isMildSteel ? "#262d31" : isGalvanisedSteel ? "#929fa6" : "#9daeb8"
+  const steelColor = isMildSteel ? "#626669" : isGalvanisedSteel ? "#c1c4c1" : "#ced1d1"
   const roofHalfSpan = Math.sqrt((w / 2) ** 2 + ridgeRise ** 2)
-  const atlasRafterLength = roofHalfSpan + 0.04
+  const detailed = isAtlas && Object.hasOwn(ATLAS_PROFILES_BY_SPAN, width)
+  const halfWeb = atlasProfiles.rafter.webMm * scale / 2000
+  const halfPost = atlasProfiles.column.webMm * scale / 2000
   const roofAngle = Math.atan2(ridgeRise, w / 2)
+  // The Atlas rafter starts at the outer column face and stops at the apex bend.
+  const eaveExtension = detailed ? halfPost / Math.cos(roofAngle) : 0
+  const apexTrim = detailed ? halfWeb * Math.tan(roofAngle) : 0
+  const atlasRafterLength = detailed ? roofHalfSpan + eaveExtension - apexTrim : roofHalfSpan + 0.04
+  const rafterShift = (eaveExtension + apexTrim) / 2
   const w15RoofTangent = Math.tan((Number(roofPitch) * Math.PI) / 180)
   const w15HaunchLengthM = 2.5
   const w15HaunchColumnDropM = 0.6
@@ -622,7 +827,7 @@ function WarehouseMesh({
     return [fold, { depth: capLength, bevelEnabled: false }]
   }, [capLength, flashingLeg, ridgeThickness, roofAngle])
   const cornerFlashingHeight = h + roofSheetOffset
-  const steelSurfaceMap = useMemo(() => createSteelSurfaceMap(), [])
+  const steelSurfaceMap = useMemo(() => createSteelSurfaceMap(selectedSteelFinish), [selectedSteelFinish])
   const sheetingSurfaceMaps = useMemo(() => createSheetingProfileMaps(cladding, l + roofEndExtension), [cladding, l, roofEndExtension])
 
   useEffect(() => () => steelSurfaceMap.dispose(), [steelSurfaceMap])
@@ -643,30 +848,21 @@ function WarehouseMesh({
 
   const frameMaterialProps = {
     color: steelColor,
-    metalness: isMildSteel ? 0.4 : isGalvanisedSteel ? 0.54 : 0.58,
-    roughness: isMildSteel ? 0.62 : isGalvanisedSteel ? 0.62 : 0.54,
-    roughnessMap: isMildSteel ? undefined : steelSurfaceMap,
-    bumpMap: isMildSteel ? undefined : steelSurfaceMap,
-    bumpScale: isGalvanisedSteel ? 0.0014 : 0.0025,
-    clearcoat: isMildSteel ? 0 : 0.04,
-    clearcoatRoughness: isGalvanisedSteel ? 0.84 : 0.78,
+    envMapIntensity: isMildSteel ? 1 : 1.25,
+    map: steelSurfaceMap,
+    metalness: isMildSteel ? 0.52 : isGalvanisedSteel ? 0.66 : 0.69,
+    roughness: isMildSteel ? 0.78 : isGalvanisedSteel ? 0.58 : 0.48,
+    roughnessMap: steelSurfaceMap,
+    bumpMap: steelSurfaceMap,
+    bumpScale: isGalvanisedSteel ? 0.000012 : 0.000004,
   }
 
+  // Box UVs span the whole brace, unlike the extruded channel faces.
   const braceMaterialProps = {
-    color: isMildSteel ? "#30383c" : isGalvanisedSteel ? "#86949b" : "#93a2ac",
-    metalness: isMildSteel ? 0.38 : isGalvanisedSteel ? 0.52 : 0.56,
-    roughness: isMildSteel ? 0.66 : isGalvanisedSteel ? 0.64 : 0.56,
-    roughnessMap: isMildSteel ? undefined : steelSurfaceMap,
-    bumpMap: isMildSteel ? undefined : steelSurfaceMap,
-    bumpScale: isGalvanisedSteel ? 0.0012 : 0.002,
-    clearcoat: isMildSteel ? 0 : 0.035,
-    clearcoatRoughness: isGalvanisedSteel ? 0.86 : 0.8,
-  }
-
-  const boltMaterialProps = {
-    color: isMildSteel ? "#11181c" : "#8d989d",
-    metalness: 0.72,
-    roughness: 0.38,
+    color: steelColor,
+    envMapIntensity: frameMaterialProps.envMapIntensity,
+    metalness: frameMaterialProps.metalness,
+    roughness: frameMaterialProps.roughness * 0.86,
   }
 
   const roofMaterialProps = {
@@ -706,29 +902,34 @@ function WarehouseMesh({
   }
 
   return (
-    <group position={[0, -0.55, 0]}>
-      {/* Seamless studio background; ContactShadows grounds the slab below. */}
-      <mesh position={[0, 0.016, 0]} receiveShadow>
-        <boxGeometry args={[w + 0.25, 0.032, l + 0.25]} />
+    <group position={[0, FLOOR_Y, 0]}>
+      <mesh position={[0, -SLAB_DEPTH / 2, 0]} receiveShadow>
+        <boxGeometry args={[w + 0.25, SLAB_DEPTH, l + 0.25]} />
         <meshPhysicalMaterial {...slabMaterialProps} />
       </mesh>
 
+      {isAtlas && <AtlasFootings frames={framePositions} bracedBays={bracedBayIndices} width={w} height={h} column={atlasProfiles.column} />}
+      {detailed && <>
+        <AtlasBracket width={Number(width)} ridge pitch={roofAngle} frames={framePositions} x={0} y={h + ridgeRise + halfWeb / Math.cos(roofAngle)} material={frameMaterialProps} />
+        {[-1, 1].map(side => (
+          <AtlasBracket width={Number(width)} key={side} mirrored={side === 1} pitch={roofAngle} frames={framePositions}
+            x={side * (w / 2 + halfPost)} y={h + (halfWeb - halfPost * Math.sin(roofAngle)) / Math.cos(roofAngle)} material={frameMaterialProps} />
+        ))}
+      </>}
       {framePositions.map((z) => (
         <group key={z} position={[0, 0, z]}>
           {isAtlas ? (
             <>
-              <group position={[-w / 2, h / 2, 0]}>
-                <LippedChannelMember profile={atlasProfiles.column} length={h} scale={scale} materialProps={frameMaterialProps} rotation={[-Math.PI / 2, 0, Math.PI / 2]} backToBack />
-              </group>
-              <group position={[w / 2, h / 2, 0]}>
-                <LippedChannelMember profile={atlasProfiles.column} length={h} scale={scale} materialProps={frameMaterialProps} rotation={[-Math.PI / 2, 0, Math.PI / 2]} backToBack />
-              </group>
-              <group position={[-w / 4, h + ridgeRise / 2, 0]} rotation={[0, 0, roofAngle]}>
-                <LippedChannelMember profile={atlasProfiles.rafter} length={atlasRafterLength} scale={scale} materialProps={frameMaterialProps} rotation={[0, Math.PI / 2, 0]} backToBack={atlasRaftersBackToBack} />
-              </group>
-              <group position={[w / 4, h + ridgeRise / 2, 0]} rotation={[0, 0, -roofAngle]}>
-                <LippedChannelMember profile={atlasProfiles.rafter} length={atlasRafterLength} scale={scale} materialProps={frameMaterialProps} rotation={[0, Math.PI / 2, 0]} backToBack={atlasRaftersBackToBack} />
-              </group>
+              {[-w / 2, w / 2].map((x) => (
+                <group key={x} position={[x, (h + BASE_MM * scale / 1000) / 2, 0]}>
+                  <LippedChannelMember profile={atlasProfiles.column} length={h - BASE_MM * scale / 1000} scale={scale} materialProps={frameMaterialProps} rotation={[-Math.PI / 2, 0, Math.PI / 2]} backToBack />
+                </group>
+              ))}
+              {[-1, 1].map(side => (
+                <group key={side} position={[side * (w / 4 + rafterShift * Math.cos(roofAngle)), h + ridgeRise / 2 - rafterShift * Math.sin(roofAngle), 0]} rotation={[0, 0, -side * roofAngle]}>
+                  <LippedChannelMember profile={atlasProfiles.rafter} length={atlasRafterLength} scale={scale} materialProps={frameMaterialProps} rotation={[0, detailed ? -Math.PI / 2 : Math.PI / 2, 0]} backToBack={atlasRaftersBackToBack} />
+                </group>
+              ))}
               {Number(width) === 15 ? (
                 <>
                   <LippedChannelBetween
@@ -759,12 +960,6 @@ function WarehouseMesh({
                   backToBack={Number(width) === 15}
                 />
               ) : null}
-              <group position={[-w / 2, h, 0.001]}>
-                <AtlasEaveConnection side={-1} scale={scale} materialProps={frameMaterialProps} boltMaterialProps={boltMaterialProps} />
-              </group>
-              <group position={[w / 2, h, 0.001]}>
-                <AtlasEaveConnection side={1} scale={scale} materialProps={frameMaterialProps} boltMaterialProps={boltMaterialProps} />
-              </group>
             </>
           ) : (
             <>
@@ -786,10 +981,10 @@ function WarehouseMesh({
               </mesh>
             </>
           )}
-          <mesh position={[0, h + ridgeRise, 0]} castShadow>
+          {!detailed && <mesh position={[0, h + ridgeRise, 0]} castShadow>
             <boxGeometry args={[rafterThickness * 1.1, rafterThickness * 1.1, rafterThickness * 1.1]} />
             <meshPhysicalMaterial {...frameMaterialProps} />
-          </mesh>
+          </mesh>}
         </group>
       ))}
 
@@ -831,48 +1026,45 @@ function WarehouseMesh({
         const endZ = framePositions[Math.min(bayIndex + 1, framePositions.length - 1)]
         const bayCenterZ = (startZ + endZ) / 2
         const bayDepth = Math.abs(endZ - startZ)
-        const braceLength = Math.sqrt(h ** 2 + bayDepth ** 2)
-        const braceAngle = Math.atan2(h, bayDepth)
+        const rise = isAtlas ? h - 2 * BRACE_INSET_MM * scale / 1000 : h
+        const run = isAtlas ? bayDepth - 2 * atlasColumnEndDepth : bayDepth
+        const braceLength = Math.hypot(rise, run)
+        const braceAngle = Math.atan2(rise, run)
 
         return (
           <group key={`brace-${bayIndex}`} position={[0, 0, bayCenterZ]}>
-            {[-w / 2, w / 2].map((x) => (
-              <group key={`brace-side-${bayIndex}-${x}`} position={[x, 0, 0]}>
-                <mesh
-                  position={[0, h / 2, 0]}
-                  rotation={[braceAngle, 0, 0]}
-                  castShadow
-                >
+            {[-w / 2, w / 2].flatMap((x) => [-1, 1].map((face) => (
+              isAtlas ? (
+                <group key={`${x}-${face}`} position={[x + face * (6 + atlasProfiles.bracing.flangeMm / 2) * scale / 1000, h / 2, 0]}
+                  rotation={[face * braceAngle, 0, 0]} scale={[face, 1, 1]}>
+                  <LippedChannelMember profile={atlasProfiles.bracing} length={braceLength} scale={scale} materialProps={frameMaterialProps} />
+                </group>
+              ) : (
+                <mesh key={`${x}-${face}`} position={[x, h / 2, 0]} rotation={[face * braceAngle, 0, 0]} castShadow>
                   <boxGeometry args={[braceThickness, braceThickness, braceLength]} />
                   <meshPhysicalMaterial {...braceMaterialProps} />
                 </mesh>
-                <mesh
-                  position={[0, h / 2, 0]}
-                  rotation={[-braceAngle, 0, 0]}
-                  castShadow
-                >
-                  <boxGeometry args={[braceThickness, braceThickness, braceLength]} />
-                  <meshPhysicalMaterial {...braceMaterialProps} />
-                </mesh>
-              </group>
-            ))}
+              )
+            )))}
             {isAtlas ? [-1, 1].flatMap((side) => {
-              const roofBraceOffset = 0.012
-              const eave = [side * w / 2, h + roofBraceOffset, 0]
-              const ridge = [0, h + ridgeRise + roofBraceOffset, 0]
+              // Keep the Atlas roof braces clear of the exposed bracket faces.
+              const braceHalfRun = bayDepth / 2 - (detailed ? Math.max(0.065 * scale, atlasColumnEndDepth + 0.01 * scale) : 0)
+              // Follow the rafter centreline so the whole brace stays below the top flange.
+              const eave = [side * w / 2, h, 0]
+              const ridge = [0, h + ridgeRise, 0]
 
               return [
                 <BraceBetween
                   key={`roof-brace-${bayIndex}-${side}-forward`}
-                  start={[eave[0], eave[1], -bayDepth / 2]}
-                  end={[ridge[0], ridge[1], bayDepth / 2]}
+                  start={[eave[0], eave[1], -braceHalfRun]}
+                  end={[ridge[0], ridge[1], braceHalfRun]}
                   thickness={braceThickness}
                   materialProps={braceMaterialProps}
                 />,
                 <BraceBetween
                   key={`roof-brace-${bayIndex}-${side}-reverse`}
-                  start={[ridge[0], ridge[1], -bayDepth / 2]}
-                  end={[eave[0], eave[1], bayDepth / 2]}
+                  start={[ridge[0], ridge[1], -braceHalfRun]}
+                  end={[eave[0], eave[1], braceHalfRun]}
                   thickness={braceThickness}
                   materialProps={braceMaterialProps}
                 />,
@@ -998,6 +1190,7 @@ function WarehouseMesh({
 
 export default function WarehouseBuilderScene(props) {
   const { width, length, wallHeight, className = "", printReady = false } = props
+  const architecturalView = props.architecturalView && !printReady
   const reduceMotion = useReducedMotion()
   const [hasInteracted, setHasInteracted] = useState(false)
   const [fitRequest, setFitRequest] = useState(0)
@@ -1018,17 +1211,17 @@ export default function WarehouseBuilderScene(props) {
     const diagonal = Math.sqrt(w ** 2 + l ** 2)
     const distance = Math.max(4.4, diagonal * 1.18)
     return {
-      exterior: [distance * 0.7, Math.max(2.6, h * 2.15), distance * 0.84],
+      exterior: architecturalView ? [distance * 0.84, h / 2 + distance * 0.115, distance * 0.79] : [distance * 0.7, Math.max(2.6, h * 2.15), distance * 0.84],
       structure: [-distance * 0.62, Math.max(2.25, h * 1.8), distance * 0.72],
       front: [0, Math.max(1.7, h * 1.35), distance],
     }
-  }, [h, l, w])
+  }, [h, l, w, architecturalView])
   const modelHeight = h + Math.tan((Number(props.roofPitch) || 0) * Math.PI / 180) * w / 2 + 0.12
-  const orbitTarget = useMemo(() => [0, -0.55 + modelHeight / 2, 0], [modelHeight])
+  const orbitTarget = useMemo(() => [0, FLOOR_Y + modelHeight / 2, 0], [modelHeight])
   const modelBounds = useMemo(() => [w + 0.6, modelHeight + 0.1, l + 0.6], [w, modelHeight, l])
   const frontPosition = useMemo(() => [0, orbitTarget[1], Math.max(4.4, l)], [orbitTarget, l])
   const cameraPosition = cameraView === "front" ? frontPosition : cameraPositions[cameraView]
-  const cameraOptions = useMemo(() => ({ position: cameraPosition, fov: 40 }), [cameraPosition])
+  const cameraOptions = useMemo(() => ({ position: cameraPosition, fov: architecturalView ? 29 : 40 }), [cameraPosition, architecturalView])
   const minDistance = Math.max(3.4, Math.sqrt(w ** 2 + l ** 2) * 0.62)
   const maxDistance = Math.max(8.5, Math.sqrt(w ** 2 + l ** 2) * 8)
 
@@ -1092,7 +1285,7 @@ export default function WarehouseBuilderScene(props) {
         <color attach="background" args={["#edf3f8"]} />
         <StudioLighting />
         <hemisphereLight args={["#e1efff", "#c2b8ac", 0.57]} />
-        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.552, 0]} receiveShadow>
+        <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, FLOOR_Y - SLAB_DEPTH - 0.002, 0]} receiveShadow>
           <planeGeometry args={[shadowExtent * 4, shadowExtent * 4]} />
           <shadowMaterial transparent opacity={0.16} color="#233952" depthWrite={false} />
         </mesh>
@@ -1114,10 +1307,10 @@ export default function WarehouseBuilderScene(props) {
         />
         <directionalLight position={[4.5, 4.5, -3.2]} color="#c3ddff" intensity={0.85} />
 
-        <CameraRig fitRequest={fitRequest} position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} manualCameraRef={manualCameraRef} />
+        <CameraRig architecturalView={architecturalView} fitRequest={fitRequest} position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} manualCameraRef={manualCameraRef} />
         <WarehouseMesh {...props} structureView={cameraView === "structure"} />
         <ContactShadows
-          position={[0, -0.53, 0]}
+          position={[0, FLOOR_Y + 0.0005, 0]}
           opacity={0.3}
           scale={Math.max(7.4, ground.width, ground.length)}
           blur={2.2}
