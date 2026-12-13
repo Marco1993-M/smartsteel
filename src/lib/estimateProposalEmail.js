@@ -1,3 +1,4 @@
+import { emailHtml } from "./crmEmailFormat.mjs"
 import { buildAtlasProposalHtml } from "./atlasProposalEmail.mjs"
 import { getEstimateBrandIdentity } from "./crmEstimateFollowUps"
 import { SMART_STEEL_SITE_URL, smartSteelContact } from "./brandEntity"
@@ -17,10 +18,10 @@ function formatCurrency(value) {
   return `R ${amount.toLocaleString("en-ZA", { maximumFractionDigits: 2 })}`
 }
 
-export function buildProposalHtml({ lead, estimate, body, shareUrl, bookingUrl, senderName }) {
+export function buildProposalHtml({ lead, estimate, body, messageLines, shareUrl, bookingUrl, senderName }) {
   const brandIdentity = getEstimateBrandIdentity(lead, estimate)
   const isAtlas = brandIdentity === "atlas"
-  if (isAtlas) return buildAtlasProposalHtml({ lead, estimate, body, shareUrl, bookingUrl, senderName })
+  if (isAtlas) return buildAtlasProposalHtml({ lead, estimate, body, messageLines, shareUrl, bookingUrl, senderName })
   const isLsf = brandIdentity === "lsf"
   const input = estimate.input_data || {}
   const dimensions = input.width && input.length
@@ -33,7 +34,7 @@ export function buildProposalHtml({ lead, estimate, body, shareUrl, bookingUrl, 
   }[input.gableMode || input.sheetingMode] || ""
   const identity = `${estimate.product_type || lead.product_type || ""} ${estimate.title || ""}`
   const showWarehousePhoto = isAtlas && !/solar|carport|ground.mount/i.test(identity)
-  const message = String(body || "").split(/\r?\n\s*\r?\n/).map(paragraph => `<p style="margin:0 0 18px">${escapeHtml(paragraph).replace(/\r?\n/g, "<br>")}</p>`).join("")
+  const message = messageLines ? emailHtml(messageLines) : String(body || "").split(/\r?\n\s*\r?\n/).map(paragraph => `<p style="margin:0 0 18px">${escapeHtml(paragraph).replace(/\r?\n/g, "<br>")}</p>`).join("")
   const accent = isAtlas ? "#0043f3" : "#da1a33"
   const dark = isAtlas ? "#001d2e" : "#020617"
   const logo = isAtlas ? `${SMART_STEEL_SITE_URL}/atlas/atlas-logo-horizontal-light.png` : `${SMART_STEEL_SITE_URL}/Logo.png`

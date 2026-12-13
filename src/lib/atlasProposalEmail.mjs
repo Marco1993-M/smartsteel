@@ -1,3 +1,4 @@
+import { emailHtml } from "./crmEmailFormat.mjs"
 import { SMART_STEEL_SITE_URL as SITE, smartSteelContact } from './brandEntity.js'
 import { isAtlasWarehouseProductType } from './atlasProductIdentity.js'
 
@@ -49,7 +50,7 @@ export function getAtlasProposalScope(estimate) {
   return {dims,rows,showWarehousePhoto:warehouse}
 }
 
-export function buildAtlasProposalHtml({lead={},estimate={},body='',shareUrl,bookingUrl='',senderName='',now=new Date()}) {
+export function buildAtlasProposalHtml({lead={},estimate={},body='',messageLines,shareUrl,bookingUrl='',senderName='',now=new Date()}) {
   const title=estimate.title || estimate.product_type_display || estimate.product_type || 'Your Atlas proposal'
   const {dims,rows:scopeRows,showWarehousePhoto}=getAtlasProposalScope(estimate)
   const total=Number(estimate.total || 0)
@@ -57,7 +58,9 @@ export function buildAtlasProposalHtml({lead={},estimate={},body='',shareUrl,boo
   const cleanBody=String(body||'').replace(/\n\s*Kind regards,?\s*\nThe Smart Steel Team\s*$/i,'').trim()
   const name=String(lead.name||'there').trim().split(/\s+/)[0]
   const defaultBody=`Hi ${name},\n\nThanks for considering Atlas for your project. Here’s your proposal, with the scope and pricing ready to review.`
-  const message=(cleanBody||defaultBody).split(/\r?\n\s*\r?\n/).map(paragraph=>`<p style="margin:20px 0 0;font-size:15px;line-height:1.75;color:#334d5e;">${escape(paragraph).replace(/\r?\n/g,'<br>')}</p>`).join('')
+  const message=messageLines
+    ? `<div style="margin:20px 0 0;font-size:15px;line-height:1.75;color:#334d5e;">${emailHtml(messageLines)}</div>`
+    : (cleanBody||defaultBody).split(/\r?\n\s*\r?\n/).map(paragraph=>`<p style="margin:20px 0 0;font-size:15px;line-height:1.75;color:#334d5e;">${escape(paragraph).replace(/\r?\n/g,'<br>')}</p>`).join('')
   const changesUrl=`mailto:${smartSteelContact.email}?subject=${encodeURIComponent(`Changes to ${title}`)}`
   const acceptance=new URL(shareUrl);acceptance.hash='accept-quote';const acceptanceUrl=acceptance.toString()
   const dimensionsHtml=dims.length?`<table role="presentation" width="100%" border="0" cellspacing="0" cellpadding="0" style="margin:16px 0 12px;"><tr>${dims.map(([label,value],index)=>`<td width="${Math.floor(100/dims.length)}%" valign="top" style="padding:0 ${index<dims.length-1?'14':'0'}px 0 ${index?'18':'0'}px;${index<dims.length-1?'border-right:1px solid #d5e1e8;':''}"><p style="margin:0 0 6px;font-size:30px;font-weight:700;line-height:1.1;color:#001d2e;">${escape(value)}m</p><p style="margin:0;font-size:10px;font-weight:700;letter-spacing:1px;line-height:1.5;color:#526878;">${escape(label.toUpperCase())}</p></td>`).join('')}</tr></table>`:''
