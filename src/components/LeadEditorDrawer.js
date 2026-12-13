@@ -8,7 +8,9 @@ import QuoteWinsPanel from "./crm/QuoteWinsPanel"
 import GroundMountRunFields from "./ground-mount/GroundMountRunFields"
 import { groundMountRunsFromNotes, withGroundMountRunNotes } from "../lib/groundMountRuns.mjs"
 import { groupEstimateQuotes, supersededRevisionIds } from "../lib/estimateAlternatives.mjs"
-import { useState, useEffect, useMemo, Fragment } from "react"
+import EmailBodyEditor from "./crm/EmailBodyEditor"
+import { emailLines, emailHtml, emailText } from "../lib/crmEmailFormat.mjs"
+import { useState, useEffect, useMemo, useCallback, Fragment } from "react"
 import { Dialog, Transition, Tab } from "@headlessui/react"
 import {
   ArrowLeft,
@@ -994,7 +996,9 @@ export default function LeadEditorDrawer({
   const [showEmailComposer, setShowEmailComposer] = useState(false);
   const [emailTemplateKey, setEmailTemplateKey] = useState(getSuggestedFollowUpTemplate(lead));
   const [emailSubject, setEmailSubject] = useState("");
-  const [emailBody, setEmailBody] = useState("");
+  const [messageLines, setMessageLines] = useState([])
+  const emailBody = emailText(messageLines)
+  const setEmailBody = text => setMessageLines(emailLines(text))
   const [emailComposerMode, setEmailComposerMode] = useState("follow_up");
   const [selectedEstimateEmail, setSelectedEstimateEmail] = useState(null);
   const [followUpQuoteId, setFollowUpQuoteId] = useState("")
@@ -1633,7 +1637,17 @@ export default function LeadEditorDrawer({
   const handleCopyFollowUpEmail = async () => {
     const combined = `Subject: ${emailSubject}\n\n${externalEstimateEmailBody()}`
     try {
-      await navigator.clipboard.writeText(combined)
+      if (window.ClipboardItem && navigator.clipboard.write) {
+        const extra = externalEstimateEmailBody().slice(emailBody.length)
+        const rich = emailHtml([...emailLines(`Subject: ${emailSubject}\n`), ...messageLines, ...(extra ? emailLines(extra.slice(1)) : [])])
+        await navigator.clipboard.write([new ClipboardItem({
+          "text/plain": new Blob([combined], { type: "text/plain" }),
+          "text/html": new Blob([rich], { type: "text/html" }),
+        })])
+      } else {
+        await navigator.clipboard.writeText(combined)
+        alert("Copied as plain text. This browser does not support formatted copying.")
+      }
       if (lead?.id) {
         await addActivity({
           type: "email",
@@ -1787,6 +1801,27 @@ export default function LeadEditorDrawer({
     return true
   }
 
+  const requestProposal = useCallback(async (method = "PUT") => {
+    const response = await fetch("/api/crm/estimate-proposal", {
+      method,
+      headers: await getOsAuthHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({
+        leadId: lead?.id,
+        estimateId: selectedEstimateEmail?.id,
+        subject: emailSubject,
+        body: emailBody,
+        messageLines,
+        deferInstallation: deferInstallationForProposal,
+        deferDelivery: deferDeliveryForProposal,
+      }),
+    })
+    const result = await response.json().catch(() => ({}))
+    if (!response.ok || (method === "PUT" && !result.html)) {
+      throw new Error(result.error || (method === "PUT" ? "Could not preview the proposal." : "Could not send the proposal."))
+    }
+    return method === "PUT" ? result.html : result
+  }, [lead?.id, selectedEstimateEmail?.id, emailSubject, emailBody, messageLines, deferInstallationForProposal, deferDeliveryForProposal])
+
   const handleSendBrandedProposal = async () => {
     if (emailComposerMode !== "estimate" || !selectedEstimateEmail?.id || sendingBrandedProposal) return
     if (!emailSubject.trim() || !emailBody.trim()) {
@@ -1801,20 +1836,7 @@ export default function LeadEditorDrawer({
 
     setSendingBrandedProposal(true)
     try {
-      const response = await fetch("/api/crm/estimate-proposal", {
-        method: "POST",
-        headers: await getOsAuthHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          leadId: lead.id,
-          estimateId: selectedEstimateEmail.id,
-          subject: emailSubject,
-          body: emailBody,
-          deferInstallation: deferInstallationForProposal,
-          deferDelivery: deferDeliveryForProposal,
-        }),
-      })
-      const result = await response.json().catch(() => ({}))
-      if (!response.ok) throw new Error(result.error || "Could not send the proposal.")
+      const result = await requestProposal("POST")
 
       const sentAt = result.sentAt || new Date().toISOString()
       const updatedLead = {
@@ -3411,7 +3433,7 @@ export default function LeadEditorDrawer({
                               </h3>
                               <p className="mt-1 hidden text-sm text-slate-600 sm:block">
                                 {emailComposerMode === "estimate"
-                                  ? "Review the message, attach the correct estimate PDF, and confirm only after it has been sent."
+                                  ? "Preview the branded email and check the estimate before sending. The branded proposal includes the PDF."
                                   : "Review and edit the prepared message before opening it in your email app."}
                               </p>
                             </div>
@@ -3453,15 +3475,8 @@ export default function LeadEditorDrawer({
                             />
                           </div>
 
-                          <div>
-                            <label className={fieldLabelClass}>Email body</label>
-                            <textarea
-                              value={emailBody}
-                              onChange={(e) => setEmailBody(e.target.value)}
-                              className={`${inputClass} min-h-[210px] resize-y sm:min-h-[260px]`}
-                              rows={12}
-                            />
-                          </div>
+                          <EmailBodyEditor lines={messageLines} onChange={setMessageLines}
+                            branded={emailComposerMode === "estimate"} previewProposal={requestProposal} />
 
                           <div className="rounded-2xl bg-slate-50 p-3 text-sm text-slate-600">
                             Sending to <span className="font-semibold text-slate-900">{formData.email || "No email set"}</span>
