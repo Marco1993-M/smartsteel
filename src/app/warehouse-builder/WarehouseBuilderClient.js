@@ -1652,13 +1652,13 @@ export default function WarehouseBuilderClient() {
 
           <aside className="order-1 min-w-0 space-y-5 xl:order-2 xl:sticky xl:top-24">
             <div ref={sceneSectionRef} className="min-w-0 overflow-hidden rounded-[1.5rem] border border-slate-200 bg-white p-3 shadow-sm sm:rounded-[2rem] sm:p-5">
-              <div className="mb-3 min-w-0 sm:mb-4">
+              <div className="mb-3 sm:mb-4">
                 <p className="text-sm font-semibold text-slate-900">Live warehouse preview</p>
-                <p className="hidden text-sm text-slate-500 sm:block">Rotate, zoom, and watch the footprint update as you edit the build.</p>
+                <p className="hidden text-sm text-slate-500 sm:block">Drag to rotate and zoom in to inspect the details.</p>
               </div>
 
               <div className="relative">
-                <WarehouseBuilderScene {...sceneProps} className="lg:h-[560px] xl:h-[620px]" />
+                <WarehouseBuilderScene {...sceneProps} architecturalView={isAtlasWarehouse} className="lg:h-[560px] xl:h-[620px]" />
 
                 <div aria-live="polite" className={`pointer-events-none absolute left-1/2 top-16 z-20 -translate-x-1/2 transition-all duration-300 ${changeNotice ? "translate-y-0 opacity-100" : "-translate-y-2 opacity-0"}`}>
                   <p className="whitespace-nowrap rounded-full border border-white/70 bg-slate-950/90 px-3.5 py-2 text-[11px] font-semibold text-white shadow-lg backdrop-blur">
