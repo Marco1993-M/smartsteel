@@ -1,3 +1,4 @@
+import { validEmailLines } from "lib/crmEmailFormat.mjs"
 import { buildProposalHtml } from "lib/estimateProposalEmail"
 import { NextResponse } from "next/server"
 import { getOsRequestContext } from "lib/osRouteAuth"
@@ -31,7 +32,17 @@ function hasPricedServiceLine(lineItems, pattern) {
 }
 
 
-export async function POST(request) {
+// A separate HTTP method keeps preview requests away from the send action,
+// even if the browser and server are running different deployments.
+export function PUT(request) {
+  return prepareProposal(request, true)
+}
+
+export function POST(request) {
+  return prepareProposal(request, false)
+}
+
+async function prepareProposal(request, preview) {
   const context = await getOsRequestContext(request)
   if (context.response) return context.response
   const senderName = String(context.user.email || "").toLowerCase() === "info@smartsteel.co.za"
@@ -44,6 +55,10 @@ export async function POST(request) {
     const estimateId = String(payload?.estimateId || "").trim()
     const subject = String(payload?.subject || "").trim()
     const body = String(payload?.body || "").trim()
+    const messageLines = payload?.messageLines
+    if (messageLines != null && !validEmailLines(messageLines, body)) {
+      return NextResponse.json({ error: "The formatted message does not match the email text. Review your edits." }, { status: 400 })
+    }
     const deferInstallation = payload?.deferInstallation === true
     const deferDelivery = payload?.deferDelivery === true
 
@@ -110,6 +125,11 @@ export async function POST(request) {
     const installationDeferred = installationRequested && !installationPriced && deferInstallation
     const deliveryDeferred = deliveryRequested && !deliveryPriced && deferDelivery
     const nextInput = { ...estimateInput, installationRequested, installationDeferred, deliveryRequested, deliveryDeferred }
+    const shareUrl = new URL(`/quotes/${estimate.share_token}`, SMART_STEEL_SITE_URL).toString()
+    const bookingUrl = await quoteReviewsReady() ? quoteReviewUrl(estimate.share_token, SMART_STEEL_SITE_URL) : ""
+    const html = buildProposalHtml({ lead, estimate: { ...estimate, input_data: nextInput }, body, messageLines, shareUrl, bookingUrl, senderName })
+    if (preview) return NextResponse.json({ html }, { headers: { "Cache-Control": "no-store" } })
+
     if (Boolean(estimateInput.installationDeferred) !== installationDeferred || estimateInput.installationRequested !== installationRequested || Boolean(estimateInput.deliveryDeferred) !== deliveryDeferred || estimateInput.deliveryRequested !== deliveryRequested) {
       const { error: scopeError } = await supabaseServer.from("estimates")
         .update({ input_data: nextInput }).eq("id", estimate.id)
@@ -123,8 +143,6 @@ export async function POST(request) {
       return NextResponse.json({ error: pdfError?.error || "Could not prepare the estimate PDF." }, { status: 500 })
     }
     const pdfBase64 = Buffer.from(await pdfResponse.arrayBuffer()).toString("base64")
-    const shareUrl = new URL(`/quotes/${estimate.share_token}`, SMART_STEEL_SITE_URL).toString()
-    const bookingUrl = await quoteReviewsReady() ? quoteReviewUrl(estimate.share_token, SMART_STEEL_SITE_URL) : ""
     const resendApiKey = process.env.RESEND_API_KEY
     if (!resendApiKey) return NextResponse.json({ error: "Email service is not configured." }, { status: 503 })
 
@@ -136,7 +154,7 @@ export async function POST(request) {
         to: [lead.email],
         reply_to: "info@smartsteel.co.za",
         subject,
-        html: buildProposalHtml({ lead, estimate, builderSubmission, body, shareUrl, bookingUrl, senderName }),
+        html,
         attachments: [{ filename: buildFilename(estimate), content: pdfBase64 }],
       }),
     })
