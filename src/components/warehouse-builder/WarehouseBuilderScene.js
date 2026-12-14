@@ -48,24 +48,40 @@ function createLippedChannelGeometry(profile, length, scale) {
   const halfFlange = flange / 2
   const shape = new Shape()
 
-  shape.moveTo(-halfFlange, -halfWeb)
-  shape.lineTo(halfFlange, -halfWeb)
-  shape.lineTo(halfFlange, -halfWeb + lip)
-  shape.lineTo(halfFlange - thickness, -halfWeb + lip)
-  shape.lineTo(halfFlange - thickness, -halfWeb + thickness)
-  shape.lineTo(-halfFlange + thickness, -halfWeb + thickness)
-  shape.lineTo(-halfFlange + thickness, halfWeb - thickness)
-  shape.lineTo(halfFlange - thickness, halfWeb - thickness)
-  shape.lineTo(halfFlange - thickness, halfWeb - lip)
-  shape.lineTo(halfFlange, halfWeb - lip)
-  shape.lineTo(halfFlange, halfWeb)
-  shape.lineTo(-halfFlange, halfWeb)
+  // Small visual bend radii on the W08 folds. Preserve the outside dimensions.
+  const rounded = Object.values(ATLAS_W08_PROFILES).includes(profile)
+  const outer = rounded ? thickness * 2 : 0
+  const inner = outer / 2
+  const x = halfFlange, y = halfWeb, t = thickness
+  function bend(cx, cy, dx, dy, radius) {
+    if (!radius) return shape.lineTo(cx, cy)
+    shape.lineTo(cx - dx * radius, cy)
+    shape.quadraticCurveTo(cx, cy, cx, cy + dy * radius)
+  }
+  function turn(cx, cy, dy, dx, radius) {
+    if (!radius) return shape.lineTo(cx, cy)
+    shape.lineTo(cx, cy - dy * radius)
+    shape.quadraticCurveTo(cx, cy, cx + dx * radius, cy)
+  }
+  shape.moveTo(0, -y)
+  bend(x, -y, 1, 1, outer)
+  shape.lineTo(x, -y + lip)
+  shape.lineTo(x - t, -y + lip)
+  turn(x - t, -y + t, -1, -1, inner)
+  bend(-x + t, -y + t, -1, 1, inner)
+  turn(-x + t, y - t, 1, 1, inner)
+  bend(x - t, y - t, 1, -1, inner)
+  shape.lineTo(x - t, y - lip)
+  shape.lineTo(x, y - lip)
+  turn(x, y, 1, -1, outer)
+  bend(-x, y, -1, -1, outer)
+  turn(-x, -y, -1, 1, outer)
   shape.closePath()
 
   const geometry = new ExtrudeGeometry(shape, {
     depth: length,
     bevelEnabled: false,
-    curveSegments: 1,
+    curveSegments: 3,
   })
   geometry.translate(0, 0, -length / 2)
   geometry.computeVertexNormals()
@@ -81,7 +97,9 @@ function LippedChannelMember({
   backToBack = false,
 }) {
   const geometry = useMemo(() => createLippedChannelGeometry(profile, length, scale), [length, profile, scale])
-  const pairOffset = ((profile.flangeMm - profile.thicknessMm) / 2000) * scale
+  const pairOffset = (profile === ATLAS_W08_PROFILES.column
+    ? profile.flangeMm / 2 + W08_HALF_PLATE_MM
+    : (profile.flangeMm - profile.thicknessMm) / 2) * scale / 1000
 
   useEffect(() => () => geometry.dispose(), [geometry])
 
@@ -222,7 +240,7 @@ function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x
   const ratio = (ridge ? rafter.webMm : Math.max(column.webMm, rafter.webMm)) / 200
   const mm = SCENE_SCALE / 1000
   // Clear the paired W15 channels and the transverse W12 ridge member.
-  const webOffset = width === 15 ? 137 : ridge && width === 12 ? 63 : -rafter.flangeMm / 2 - 3
+  const webOffset = width === 8 ? -W08_HALF_PLATE_MM : width === 15 ? 137 : ridge && width === 12 ? 63 : -rafter.flangeMm / 2 - 3
   const grain = useMemo(() => {
     const texture = material.map.clone()
     texture.repeat.multiplyScalar(mm)
@@ -558,14 +576,17 @@ function FittingBatch({ matrices, children, shadow = false, lift = 0 }) {
   )
 }
 
+const W08_HALF_PLATE_MM = 1
 const BASE_MM = 6
 const BRACE_INSET_MM = 170
 
 function AtlasFootings({ frames, bracedBays, width, height, column }) {
   const mm = SCENE_SCALE / 1000
-  const plateWidth = column.webMm + 20
-  const plateDepth = column.flangeMm + 78
+  const pc45 = column === ATLAS_W08_PROFILES.column
+  const plateWidth = pc45 ? 250 : column.webMm + 20
+  const plateDepth = pc45 ? 92 : column.flangeMm + 78
   const fittings = useMemo(() => {
+    const uprights = [], fasteners = []
     const plates = [], anchors = [], contacts = [], tabs = [], heads = []
     const place = (x, y, z) => new Matrix4().makeTranslation(x, y, z)
     const sides = [-1, 1]
@@ -574,8 +595,18 @@ function AtlasFootings({ frames, bracedBays, width, height, column }) {
         contacts.push(place(x, mm * 0.4, z).multiply(new Matrix4().makeRotationX(-Math.PI / 2)))
         for (const side of sides) {
           plates.push(place(x, BASE_MM * mm / 2, z + side * plateDepth * mm / 2))
+          if (pc45) {
+            const face = W08_HALF_PLATE_MM + column.thicknessMm + BASE_MM
+            uprights.push(place(x, (BASE_MM + 195 / 2) * mm, z + side * (face - BASE_MM / 2) * mm))
+            for (const offset of [-45, 45]) {
+              for (const rise of [55, 155]) {
+                fasteners.push(place(x + offset * mm, (BASE_MM + rise) * mm, z + side * face * mm)
+                  .multiply(new Matrix4().makeRotationX(side * Math.PI / 2)))
+              }
+            }
+          }
           for (const sign of sides) {
-            anchors.push(place(x + sign * (plateWidth / 2 - 32) * mm, BASE_MM * mm, z + side * (plateDepth - 39) * mm))
+            anchors.push(place(x + sign * (plateWidth / 2 - (pc45 ? 30 : 32)) * mm, BASE_MM * mm, z + side * (plateDepth - (pc45 ? 30 : 39)) * mm))
           }
         }
       }
@@ -595,8 +626,8 @@ function AtlasFootings({ frames, bracedBays, width, height, column }) {
         }
       }
     }
-    return { plates, anchors, contacts, tabs, heads }
-  }, [frames, bracedBays, width, height, column, mm, plateWidth, plateDepth])
+    return { uprights, fasteners, plates, anchors, contacts, tabs, heads }
+  }, [frames, bracedBays, width, height, column, pc45, mm, plateWidth, plateDepth])
   const shade = useMemo(() => {
     const pixels = new Uint8Array(64 * 64 * 4)
     for (let i = 0; i < 4096; i++) {
@@ -620,6 +651,20 @@ function AtlasFootings({ frames, bracedBays, width, height, column }) {
         <boxGeometry args={[plateWidth * mm, BASE_MM * mm, plateDepth * mm]} />
         <meshStandardMaterial {...zinc} />
       </FittingBatch>
+      {pc45 && <>
+        <FittingBatch matrices={fittings.uprights}>
+          <boxGeometry args={[180 * mm, 195 * mm, BASE_MM * mm]} />
+          <meshStandardMaterial {...zinc} />
+        </FittingBatch>
+        <FittingBatch matrices={fittings.fasteners} lift={1.5 * mm}>
+          <cylinderGeometry args={[13 * mm, 13 * mm, 3 * mm, 12]} />
+          <meshStandardMaterial {...zinc} color="#929da5" />
+        </FittingBatch>
+        <FittingBatch matrices={fittings.fasteners} lift={7 * mm}>
+          <cylinderGeometry args={[11 * mm, 11 * mm, 8 * mm, 6]} />
+          <meshStandardMaterial {...zinc} color="#d9dcde" />
+        </FittingBatch>
+      </>}
       {/* Washer, hex nut and exposed M12 stud share one placement per anchor. */}
       {[[13, 3, 16, 1.5], [11, 10, 6, 8], [6, 7, 12, 16.5]].map(([radius, depth, segments, lift]) => (
         <FittingBatch key={radius} matrices={fittings.anchors} lift={lift * mm}>
@@ -763,6 +808,12 @@ function WarehouseMesh({
   const halfPost = atlasProfiles.column.webMm * scale / 2000
   const roofAngle = Math.atan2(ridgeRise, w / 2)
   // The Atlas rafter starts at the outer column face and stops at the apex bend.
+  // W08: the 2 mm plate sits between post webs. The single rafter opens
+  // opposite the return, with its web resting on the plate's positive face.
+  const w08 = detailed && Number(width) === 8
+  const rafterZ = w08 ? (atlasProfiles.rafter.flangeMm / 2 + W08_HALF_PLATE_MM) * scale / 1000 : 0
+  const postBase = BASE_MM * scale / 1000
+  const postLength = w08 ? h - 0.225 * scale : h - postBase
   const eaveExtension = detailed ? halfPost / Math.cos(roofAngle) : 0
   const apexTrim = detailed ? halfWeb * Math.tan(roofAngle) : 0
   const atlasRafterLength = detailed ? roofHalfSpan + eaveExtension - apexTrim : roofHalfSpan + 0.04
@@ -913,7 +964,7 @@ function WarehouseMesh({
         <AtlasBracket width={Number(width)} ridge pitch={roofAngle} frames={framePositions} x={0} y={h + ridgeRise + halfWeb / Math.cos(roofAngle)} material={frameMaterialProps} />
         {[-1, 1].map(side => (
           <AtlasBracket width={Number(width)} key={side} mirrored={side === 1} pitch={roofAngle} frames={framePositions}
-            x={side * (w / 2 + halfPost)} y={h + (halfWeb - halfPost * Math.sin(roofAngle)) / Math.cos(roofAngle)} material={frameMaterialProps} />
+            x={side * (w / 2 + halfPost + (w08 ? 0.001 * scale : 0))} y={h + (halfWeb - halfPost * Math.sin(roofAngle)) / Math.cos(roofAngle)} material={frameMaterialProps} />
         ))}
       </>}
       {framePositions.map((z) => (
@@ -921,12 +972,12 @@ function WarehouseMesh({
           {isAtlas ? (
             <>
               {[-w / 2, w / 2].map((x) => (
-                <group key={x} position={[x, (h + BASE_MM * scale / 1000) / 2, 0]}>
-                  <LippedChannelMember profile={atlasProfiles.column} length={h - BASE_MM * scale / 1000} scale={scale} materialProps={frameMaterialProps} rotation={[-Math.PI / 2, 0, Math.PI / 2]} backToBack />
+                <group key={x} position={[x, postBase + postLength / 2, 0]}>
+                  <LippedChannelMember profile={atlasProfiles.column} length={postLength} scale={scale} materialProps={frameMaterialProps} rotation={[-Math.PI / 2, 0, Math.PI / 2]} backToBack />
                 </group>
               ))}
               {[-1, 1].map(side => (
-                <group key={side} position={[side * (w / 4 + rafterShift * Math.cos(roofAngle)), h + ridgeRise / 2 - rafterShift * Math.sin(roofAngle), 0]} rotation={[0, 0, -side * roofAngle]}>
+                <group key={side} position={[side * (w / 4 + rafterShift * Math.cos(roofAngle)), h + ridgeRise / 2 - rafterShift * Math.sin(roofAngle), rafterZ]} rotation={[0, 0, -side * roofAngle]}>
                   <LippedChannelMember profile={atlasProfiles.rafter} length={atlasRafterLength} scale={scale} materialProps={frameMaterialProps} rotation={[0, detailed ? -Math.PI / 2 : Math.PI / 2, 0]} backToBack={atlasRaftersBackToBack} />
                 </group>
               ))}
@@ -1221,8 +1272,9 @@ export default function WarehouseBuilderScene(props) {
   const modelBounds = useMemo(() => [w + 0.6, modelHeight + 0.1, l + 0.6], [w, modelHeight, l])
   const frontPosition = useMemo(() => [0, orbitTarget[1], Math.max(4.4, l)], [orbitTarget, l])
   const cameraPosition = cameraView === "front" ? frontPosition : cameraPositions[cameraView]
-  const cameraOptions = useMemo(() => ({ position: cameraPosition, fov: architecturalView ? 29 : 40 }), [cameraPosition, architecturalView])
-  const minDistance = Math.max(3.4, Math.sqrt(w ** 2 + l ** 2) * 0.62)
+  const cameraOptions = useMemo(() => ({ position: cameraPosition, near: 0.005, fov: architecturalView ? 29 : 40 }), [cameraPosition, architecturalView])
+  // Keep the nearest view at frame scale, including on longer buildings.
+  const minDistance = Math.max(3.5, Math.hypot(w, l) * 0.65)
   const maxDistance = Math.max(8.5, Math.sqrt(w ** 2 + l ** 2) * 8)
 
   useEffect(() => {
@@ -1326,6 +1378,7 @@ export default function WarehouseBuilderScene(props) {
             manualCameraRef.current = true
             setHasInteracted(true)
           }}
+          zoomToCursor={!printReady}
           minDistance={minDistance}
           maxDistance={maxDistance}
           minPolarAngle={Math.PI / 5}
