@@ -1,6 +1,7 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { createPortal } from "react-dom"
+import { useEffect, useState, useMemo } from "react"
 import {
   SlidersHorizontal,
   ChevronDown,
@@ -13,11 +14,13 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react"
-import { calculate, draft, groups, openDraft } from "../../lib/residentialEstimate.mjs"
+import { RateDescription, RateDialog } from "./ResidentialRates"
+import { applyRate, buildLibrary, newEstimate, rateKey, rateFields } from "../../lib/residentialRates.mjs"
+import { calculate, groups, openDraft } from "../../lib/residentialEstimate.mjs"
 
 const money = (n) => (n == null ? "—" : "R " + n.toLocaleString("en-ZA", { maximumFractionDigits: 2 }))
 const input =
-  "block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:outline-blue-600"
+  "block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-900 focus:outline-[#ff5b36]"
 const card = "rounded-2xl border border-slate-200 bg-white p-4"
 const btn =
   "inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold hover:bg-slate-50"
@@ -49,8 +52,12 @@ function readProjects(key) {
 
 export default function ResidentialEstimator({ owner }) {
   const key = "lsf.estimates.v1." + owner
+  const ratesKey = "lsf.rates.v1." + owner
+  const [history, setHistory] = useState(() => readProjects(ratesKey))
+  const library = useMemo(() => buildLibrary(history || []), [history])
+  const [rateId, setRateId] = useState(null)
   const [projects, setProjects] = useState(() => readProjects(key))
-  const [project, setProject] = useState(() => openDraft(projects?.[0]))
+  const [project, setProject] = useState(() => (projects?.[0] ? openDraft(projects[0]) : newEstimate(library)))
   const [dirty, setDirty] = useState(false)
   const [message, setMessage] = useState("")
   const [pricing, setPricing] = useState(false)
@@ -76,11 +83,33 @@ export default function ResidentialEstimator({ owner }) {
   function edit(id, patch) {
     update({ rows: project.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)) })
   }
+  const rateRow = project.rows.find((r) => r.id === rateId)
+  function applyToQuote(rate) {
+    edit(rateId, rateFields(rate))
+    setRateId(null)
+  }
+  function saveRate(rate) {
+    const latest = readProjects(ratesKey)
+    if (!Array.isArray(latest)) return "Rate storage unavailable. Keep the quote open."
+    if (JSON.stringify(latest) !== JSON.stringify(history)) {
+      setHistory(latest)
+      return "The library changed in another tab. Review the current rate before saving."
+    }
+    const next = [...latest, rate]
+    try {
+      localStorage.setItem(ratesKey, JSON.stringify(next))
+    } catch {
+      return "Could not save this rate. Check browser storage."
+    }
+    setHistory(next)
+    applyToQuote(rate)
+    setMessage("Rate saved · Save draft to keep quote edits")
+  }
   function switchTo(id) {
     if (dirty && !window.confirm("Discard your unsaved changes?")) return
     setFolded([])
     setRemoved(null)
-    setProject(openDraft(projects?.find((p) => p.id === id)))
+    setProject(id ? openDraft(projects?.find((p) => p.id === id)) : newEstimate(library))
     setMessage("")
     setDirty(false)
   }
@@ -166,45 +195,54 @@ export default function ResidentialEstimator({ owner }) {
     requestAnimationFrame(() => document.getElementById(id)?.select())
   }
 
+  const [headerTarget, setHeaderTarget] = useState(null)
+  useEffect(() => {
+    setHeaderTarget(document.getElementById("os-lsf-header-tools"))
+  }, [])
+  const actions = (
+    <div className="flex w-full items-center justify-end gap-2 [&_button:focus-visible]:outline-[#ff5b36]">
+      <select
+        aria-label="Saved projects"
+        className={input + " flex-1 sm:w-52 sm:flex-none"}
+        value={project.id || ""}
+        onChange={(e) => switchTo(e.target.value)}
+      >
+        <option value="">New estimate</option>
+        {projects?.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+      <button className={btn} onClick={() => switchTo("")}>
+        <Plus size={16} />
+        New
+      </button>
+      {project.id && (
+        <button
+          title="Duplicate quote"
+          className={btn}
+          onClick={() => update({ id: null, name: project.name + " copy" })}
+        >
+          <Copy size={16} />
+          <span className="hidden sm:inline">Duplicate</span>
+        </button>
+      )}
+    </div>
+  )
   return (
-    <div className="mx-auto max-w-[1480px] space-y-4 p-3 text-slate-900 sm:p-5">
-      <header className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Residential quote</h1>
-          <p className={muted}>
-            {projects === null ? "Storage unavailable" : "Drafts saved in this browser only"}
-          </p>
-        </div>
-        <div className="flex w-full items-center gap-2 sm:w-auto">
-          <select
-            aria-label="Saved projects"
-            className={input + " flex-1 sm:w-52 sm:flex-none"}
-            value={project.id || ""}
-            onChange={(e) => switchTo(e.target.value)}
-          >
-            <option value="">New estimate</option>
-            {projects?.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-          <button className={btn} onClick={() => switchTo("")}>
-            <Plus size={16} />
-            New
-          </button>
-          {project.id && (
-            <button
-              title="Duplicate quote"
-              className={btn}
-              onClick={() => update({ id: null, name: project.name + " copy" })}
-            >
-              <Copy size={16} />
-              <span className="hidden sm:inline">Duplicate</span>
-            </button>
-          )}
-        </div>
-      </header>
+    <div className="mx-auto max-w-[1480px] space-y-4 p-3 text-slate-900 sm:px-6 sm:py-3 [&_input]:accent-[#ff5b36] [&_:focus-visible]:outline-[#ff5b36]">
+      {rateRow && (
+        <RateDialog
+          row={rateRow}
+          library={library}
+          history={history || []}
+          close={() => setRateId(null)}
+          save={saveRate}
+          apply={applyToQuote}
+        />
+      )}
+      {headerTarget ? createPortal(actions, headerTarget) : actions}
       <details className={card + " group"} open>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
           Client discovery{" "}
@@ -231,7 +269,7 @@ export default function ResidentialEstimator({ owner }) {
           {number("kitchens", "Kitchens")}
         </div>
       </details>
-      <div className="sticky top-0 z-20 rounded-2xl bg-[#002236] px-4 py-3 text-white shadow-sm">
+      <div className="sticky top-0 z-20 rounded-2xl bg-[#262422] px-4 py-3 text-white shadow-sm">
         <div className="flex items-center gap-2 sm:gap-4">
           {[
             ["Known costs", direct],
@@ -261,7 +299,7 @@ export default function ResidentialEstimator({ owner }) {
             title="Save draft"
             aria-label="Save quote"
             onClick={save}
-            className="flex items-center gap-2 rounded-xl bg-blue-600 px-3 py-3 text-sm font-semibold hover:bg-blue-500"
+            className="flex items-center gap-2 rounded-xl bg-[#ff5b36] px-3 py-3 text-sm font-bold text-[#221410] hover:bg-[#ff795a]"
           >
             <Save size={17} />
             <span className="hidden sm:inline">Save draft</span>
@@ -269,7 +307,12 @@ export default function ResidentialEstimator({ owner }) {
         </div>
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-white/10 pt-2 text-xs">
           <span aria-live="polite" className="text-slate-300">
-            {message || (dirty ? "Unsaved changes" : "Local draft")}
+            {message ||
+              (projects === null
+                ? "Storage unavailable"
+                : dirty
+                  ? "Unsaved changes"
+                  : "Drafts on this browser only")}
             {!result.valid ? (
               <span className="ml-2 text-amber-200">Check settings</span>
             ) : (
@@ -314,7 +357,7 @@ export default function ResidentialEstimator({ owner }) {
         <h2 className="font-bold">
           Quote items <span className={muted}> · excl. VAT</span>
         </h2>
-        <div className="flex gap-3 text-xs font-semibold text-blue-700">
+        <div className="flex gap-3 text-xs font-semibold text-[#b53316]">
           <button onClick={() => setFolded(folded.length ? [] : sections.map((s) => s.id))}>
             {folded.length ? "Expand all" : "Collapse all"}
           </button>
@@ -435,7 +478,7 @@ export default function ResidentialEstimator({ owner }) {
                             key={r.id}
                             className={
                               grid +
-                              " group/line grid scroll-mt-32 border-t border-slate-100 py-2 @[800px]:py-1 hover:bg-slate-50 focus-within:bg-blue-50/40 " +
+                              " group/line grid scroll-mt-32 border-t border-slate-100 py-2 @[800px]:py-1 hover:bg-slate-50 focus-within:bg-[#fff5f2] " +
                               (loss ? "bg-red-50" : "")
                             }
                             onDragOver={(e) => e.preventDefault()}
@@ -456,20 +499,16 @@ export default function ResidentialEstimator({ owner }) {
                               <input
                                 type="checkbox"
                                 aria-label={"Include " + r.name}
-                                className="size-4 shrink-0 accent-slate-600"
+                                className="size-4 shrink-0 accent-[#ff5b36]"
                                 checked={r.enabled}
                                 onChange={(e) => edit(r.id, { enabled: e.target.checked })}
                               />
-                              <input
-                                id={r.id}
-                                aria-label="Description"
-                                title={r.name}
-                                className={
-                                  "w-full min-w-0 rounded-lg px-1 py-2 text-sm font-medium focus:bg-white " +
-                                  (!r.active ? "text-slate-400" : "")
-                                }
-                                value={r.name}
-                                onChange={(e) => edit(r.id, { name: e.target.value })}
+                              <RateDescription
+                                row={r}
+                                library={library}
+                                onName={(name) => edit(r.id, { name, supplier: undefined, date: undefined })}
+                                onPick={(rate) => edit(r.id, applyRate(source, rate))}
+                                onView={() => setRateId(r.id)}
                               />
                             </div>
                             {["qty", "unit", "cost", "sell"].map((field, j) => {
@@ -492,7 +531,7 @@ export default function ResidentialEstimator({ owner }) {
                                     value={r[field]}
                                     placeholder={field === "sell" ? "Auto" : warn ? "TBC" : "—"}
                                     className={
-                                      "w-full min-w-0 appearance-none rounded-lg border px-1.5 py-2 text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:bg-white focus:outline-blue-600 @[800px]:text-right [&::-webkit-inner-spin-button]:appearance-none " +
+                                      "w-full min-w-0 appearance-none rounded-lg border px-1.5 py-2 text-sm tabular-nums text-slate-900 hover:border-slate-300 focus:bg-white focus:outline-[#ff5b36] @[800px]:text-right [&::-webkit-inner-spin-button]:appearance-none " +
                                       (warn
                                         ? "border-transparent bg-amber-50/70 placeholder:text-amber-700"
                                         : "border-slate-100 bg-white @[800px]:border-transparent @[800px]:bg-transparent")
@@ -545,7 +584,7 @@ export default function ResidentialEstimator({ owner }) {
                                 <ArrowDown size={16} />
                               </button>
                               <button
-                                className="p-2 @[800px]:p-1 hover:text-blue-700"
+                                className="p-2 @[800px]:p-1 hover:text-[#b53316]"
                                 title="Duplicate item"
                                 onClick={() => addLine(group, source, r.id)}
                               >
@@ -570,7 +609,7 @@ export default function ResidentialEstimator({ owner }) {
                   <div className="flex flex-wrap items-center gap-3 border-t border-slate-100 px-4 py-3 text-xs">
                     {!quote && (
                       <>
-                        <button className="font-semibold text-blue-700" onClick={() => addLine(group)}>
+                        <button className="font-semibold text-[#b53316]" onClick={() => addLine(group)}>
                           + Add item
                         </button>
                         <select
@@ -578,17 +617,22 @@ export default function ResidentialEstimator({ owner }) {
                           className="max-w-36 text-xs font-medium text-slate-600"
                           value=""
                           onChange={(e) => {
-                            const row = library.find((x) => x.id === e.target.value)
-                            if (row) addLine(group, { ...row, turnkey: false, foundation: null })
+                            const row = library.find((x) => rateKey(x) === e.target.value)
+                            if (row)
+                              addLine(group, {
+                                ...rateFields(row),
+                                basis: row.basis,
+                                qty: row.basis === "" && row.unit === "sum" ? 1 : null,
+                              })
                           }}
                         >
                           <option value="">From rate library</option>
-                          {groups.map(([g]) => (
+                          {[["Saved items"], ...groups].map(([g]) => (
                             <optgroup key={g} label={g}>
                               {library
                                 .filter((x) => x.group === g)
                                 .map((x) => (
-                                  <option key={x.id} value={x.id}>
+                                  <option key={rateKey(x)} value={rateKey(x)}>
                                     {x.name}
                                   </option>
                                 ))}
@@ -599,7 +643,7 @@ export default function ResidentialEstimator({ owner }) {
                     )}
                     {removed?.source.group === group && (
                       <button
-                        className="text-blue-700"
+                        className="text-[#b53316]"
                         onClick={() => {
                           const next = [...project.rows]
                           next.splice(removed.index, 0, removed.source)
@@ -653,5 +697,5 @@ export default function ResidentialEstimator({ owner }) {
     </div>
   )
 }
-const library = draft().rows
+
 const grid = "grid-cols-4 items-center gap-2 px-3 @[800px]:grid-cols-[minmax(0,1fr)_9%_8%_12%_12%_15%_74px]"
