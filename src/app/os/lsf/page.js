@@ -22,11 +22,12 @@ export default function LsfOsPage() {
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link
-              href="/os/lsf/products"
+              href="/os/lsf/pricing"
               className="inline-flex items-center rounded-full bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-700"
             >
-              Open LSF products
+              Residential estimator
             </Link>
+            <Link href="/os/lsf/products" className="rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700">Open LSF products</Link>
             <Link
               href="/os/lsf/wall-systems"
               className="inline-flex items-center rounded-full border border-slate-300 px-5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-slate-400 hover:bg-slate-50"
