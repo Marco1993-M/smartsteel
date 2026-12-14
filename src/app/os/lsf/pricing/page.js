@@ -16,7 +16,12 @@ async function request(owner, body, signal) {
     body: body ? JSON.stringify(body) : undefined,
   })
   const data = await response.json().catch(() => null)
-  if (!response.ok || !data) throw new Error(data?.error || "Cloud request failed. Please retry.")
+  if (response.status === 404 && !data) {
+    throw new Error("Residential API missing (404). Check the deployment of src/app/api/os/residential/route.js.")
+  }
+  if (!response.ok || !data) {
+    throw new Error(data?.error || `Unexpected residential API response (HTTP ${response.status}). Please retry.`)
+  }
   return data
 }
 
