@@ -56,7 +56,7 @@ export default function OsShellLayout({ children }) {
   const isManufacturingSection = activeSection.key === "manufacturing"
   const isDashboard = pathname === "/os"
   // Clip horizontal overflow without creating a scroll container for the sticky memo toolbar.
-  const shellOverflow = pathname === "/os/memos" ? "overflow-x-clip" : "overflow-x-hidden"
+  const shellOverflow = ["/os/memos", "/os/lsf/pricing"].includes(pathname) ? "overflow-x-clip" : "overflow-x-hidden"
   const compactHeader = isDashboard || isCrmSection || isAnalyticsHome || isMemosSection || isAtlasSection || isPartnersSection || isRolodexSection || isManufacturingSection
   const compactTitles = { analytics: "Analytics", memos: "Memos", partners: "Partners", rolodex: "Rolodex", manufacturing: "Manufacturing", dashboard: "Dashboard" }
 
