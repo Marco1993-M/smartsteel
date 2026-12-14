@@ -128,7 +128,8 @@ export function RateDialog({ row, library, history, close, save, apply }) {
   }, [])
   const field =
     "mt-1 block w-full min-w-0 rounded-lg border border-slate-200 p-2.5 text-sm focus:outline-[#ff5b36]"
-  function submit(e) {
+  const [saving, setSaving] = useState(false)
+  async function submit(e) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const number = (name) => (data.get(name) === "" ? "" : Number(data.get(name)))
@@ -144,100 +145,111 @@ export function RateDialog({ row, library, history, close, save, apply }) {
     if (!rate.name || !rate.unit || rate.name === "New item")
       return setError("Enter a description and unit in the quote first.")
     if (rate.cost === "" && rate.sell === "") return setError("Enter a cost or selling rate.")
-    const failure = save(rate)
+    if (saving) return
+    setSaving(true)
+    const failure = await save(rate)
+    setSaving(false)
     if (failure) setError(failure)
   }
   return (
     <dialog
       ref={dialog}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (!saving) close()
+      }}
       aria-label="Rate details"
       className="m-auto max-h-[88dvh] w-[min(440px,94vw)] overflow-auto rounded-3xl bg-white p-5 text-slate-900 shadow-xl backdrop:bg-black/30"
     >
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold">Rate library</h2>
-        <button aria-label="Close" onClick={close}>
-          <X size={20} />
-        </button>
-      </div>
-      <p className="mb-4 break-words text-sm text-slate-600">
-        {row.name} · per {row.unit} · excl. VAT
-      </p>
-      {ref && (
-        <div className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
-          <div>
-            <b className="text-xs">Current library rate</b>
-            <RateInfo rate={ref} />
-          </div>
-          <button onClick={() => apply(ref)} className="shrink-0 text-sm font-semibold text-[#b53316]">
-            Use in quote
+      <div inert={saving}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-lg font-bold">Rate library</h2>
+          <button aria-label="Close" onClick={close}>
+            <X size={20} />
           </button>
         </div>
-      )}
-      <form onSubmit={submit} className="space-y-3 text-xs font-semibold">
-        <div className="grid grid-cols-2 gap-2">
-          <label>
-            Cost per unit
-            <input
-              className={field}
-              type="number"
-              step="any"
-              min="0"
-              name="cost"
-              defaultValue={row.cost}
-              placeholder="TBC"
-            />
-          </label>
-          <label>
-            Sell per unit
-            <input
-              className={field}
-              type="number"
-              step="any"
-              min="0"
-              name="sell"
-              defaultValue={row.sell}
-              placeholder="Auto"
-            />
-          </label>
-        </div>
-        <label className="block">
-          Supplier
-          <input className={field} name="supplier" defaultValue={row.supplier ?? ""} placeholder="Optional" />
-        </label>
-        <label className="block">
-          Rate date
-          <input className={field} name="date" type="date" defaultValue={row.date || ""} />
-        </label>
-        <p className="font-normal leading-5 text-slate-600">
-          Sets the default for this description and unit in this browser. Save the draft separately to keep your
-          quote edits.
+        <p className="mb-4 break-words text-sm text-slate-600">
+          {row.name} · per {row.unit} · excl. VAT
         </p>
-        {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
-        )}
-        <button className="w-full rounded-xl bg-[#ff5b36] p-3 text-sm font-bold text-[#221410]">
-          Save rate & update line
-        </button>
-      </form>
-      {previous.length > 1 && (
-        <details className="mt-4 text-sm">
-          <summary className="cursor-pointer font-semibold">Previous rates ({previous.length - 1})</summary>
-          {previous.slice(1).map((r) => (
-            <div key={r.updated} className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2">
-              <div>
-                <small>Saved {new Date(r.updated).toLocaleDateString("en-ZA")}</small>
-                <RateInfo rate={r} />
-              </div>
-              <button className="text-xs font-semibold text-[#b53316]" onClick={() => apply(r)}>
-                Use in quote
-              </button>
+        {ref && (
+          <div className="mb-4 flex items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
+            <div>
+              <b className="text-xs">Current library rate</b>
+              <RateInfo rate={ref} />
             </div>
-          ))}
-        </details>
-      )}
+            <button onClick={() => apply(ref)} className="shrink-0 text-sm font-semibold text-[#b53316]">
+              Use in quote
+            </button>
+          </div>
+        )}
+        <form onSubmit={submit} className="space-y-3 text-xs font-semibold">
+          <div className="grid grid-cols-2 gap-2">
+            <label>
+              Cost per unit
+              <input
+                className={field}
+                type="number"
+                step="any"
+                min="0"
+                name="cost"
+                defaultValue={row.cost}
+                placeholder="TBC"
+              />
+            </label>
+            <label>
+              Sell per unit
+              <input
+                className={field}
+                type="number"
+                step="any"
+                min="0"
+                name="sell"
+                defaultValue={row.sell}
+                placeholder="Auto"
+              />
+            </label>
+          </div>
+          <label className="block">
+            Supplier
+            <input className={field} name="supplier" defaultValue={row.supplier ?? ""} placeholder="Optional" />
+          </label>
+          <label className="block">
+            Rate date
+            <input className={field} name="date" type="date" defaultValue={row.date || ""} />
+          </label>
+          <p className="font-normal leading-5 text-slate-600">
+            Sets the default for this description and unit in your account. Save the draft separately to keep your
+            quote edits.
+          </p>
+          {error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )}
+          <button className="w-full rounded-xl bg-[#ff5b36] p-3 text-sm font-bold text-[#221410]">
+            {saving ? "Saving…" : "Save rate & update line"}
+          </button>
+        </form>
+        {previous.length > 1 && (
+          <details className="mt-4 text-sm">
+            <summary className="cursor-pointer font-semibold">Previous rates ({previous.length - 1})</summary>
+            {previous.slice(1).map((r) => (
+              <div
+                key={r.updated}
+                className="mt-2 flex items-center justify-between border-t border-slate-100 pt-2"
+              >
+                <div>
+                  <small>Saved {new Date(r.updated).toLocaleDateString("en-ZA")}</small>
+                  <RateInfo rate={r} />
+                </div>
+                <button className="text-xs font-semibold text-[#b53316]" onClick={() => apply(r)}>
+                  Use in quote
+                </button>
+              </div>
+            ))}
+          </details>
+        )}
+      </div>
     </dialog>
   )
 }

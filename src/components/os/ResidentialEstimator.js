@@ -42,21 +42,12 @@ function NumberBox({ title, value, change, placeholder = "—" }) {
   )
 }
 
-function readProjects(key) {
-  try {
-    return JSON.parse(localStorage.getItem(key) || "[]")
-  } catch {
-    return null
-  }
-}
-
-export default function ResidentialEstimator({ owner }) {
-  const key = "lsf.estimates.v1." + owner
-  const ratesKey = "lsf.rates.v1." + owner
-  const [history, setHistory] = useState(() => readProjects(ratesKey))
+export default function ResidentialEstimator({ initial, persist }) {
+  const [saving, setSaving] = useState(false)
+  const [history, setHistory] = useState(initial.history)
   const library = useMemo(() => buildLibrary(history || []), [history])
   const [rateId, setRateId] = useState(null)
-  const [projects, setProjects] = useState(() => readProjects(key))
+  const [projects, setProjects] = useState(initial.projects)
   const [project, setProject] = useState(() => (projects?.[0] ? openDraft(projects[0]) : newEstimate(library)))
   const [dirty, setDirty] = useState(false)
   const [message, setMessage] = useState("")
@@ -88,22 +79,15 @@ export default function ResidentialEstimator({ owner }) {
     edit(rateId, rateFields(rate))
     setRateId(null)
   }
-  function saveRate(rate) {
-    const latest = readProjects(ratesKey)
-    if (!Array.isArray(latest)) return "Rate storage unavailable. Keep the quote open."
-    if (JSON.stringify(latest) !== JSON.stringify(history)) {
-      setHistory(latest)
-      return "The library changed in another tab. Review the current rate before saving."
-    }
-    const next = [...latest, rate]
+  async function saveRate(rate) {
     try {
-      localStorage.setItem(ratesKey, JSON.stringify(next))
-    } catch {
-      return "Could not save this rate. Check browser storage."
+      await persist({ kind: "rate", item: rate })
+      setHistory((previous) => [...previous, rate].sort((a, b) => a.updated - b.updated))
+      applyToQuote(rate)
+      setMessage("Rate saved · Save draft to keep quote edits")
+    } catch (error) {
+      return error.message
     }
-    setHistory(next)
-    applyToQuote(rate)
-    setMessage("Rate saved · Save draft to keep quote edits")
   }
   function switchTo(id) {
     if (dirty && !window.confirm("Discard your unsaved changes?")) return
@@ -113,22 +97,23 @@ export default function ResidentialEstimator({ owner }) {
     setMessage("")
     setDirty(false)
   }
-  function save() {
+  async function save() {
+    if (saving) return
     if (!project.name.trim()) return setMessage("Name the project before saving.")
-    const list = readProjects(key)
-    if (!Array.isArray(list)) return setMessage("Browser storage unavailable. Keep this tab open.")
-    if (project.id && list.find((p) => p.id === project.id)?.updated !== project.updated)
-      return setMessage("This estimate changed in another tab. Save a copy instead.")
+    setSaving(true)
+    setMessage("Saving…")
     try {
       const saved = { ...project, id: project.id || crypto.randomUUID(), updated: Date.now() }
-      const next = [saved, ...list.filter((p) => p.id !== saved.id)]
-      localStorage.setItem(key, JSON.stringify(next))
-      setProjects(next)
+      const response = await persist({ kind: "quote", item: saved })
+      saved.revision = response.revision
+      setProjects((previous) => [saved, ...previous.filter((p) => p.id !== saved.id)])
       setProject(saved)
       setDirty(false)
-      setMessage("Saved in this browser.")
-    } catch {
-      setMessage("Could not save in this browser. Keep this tab open.")
+      setMessage("Saved to Supabase")
+    } catch (error) {
+      setMessage("Not saved. " + error.message)
+    } finally {
+      setSaving(false)
     }
   }
   function number(field, title) {
@@ -200,7 +185,10 @@ export default function ResidentialEstimator({ owner }) {
     setHeaderTarget(document.getElementById("os-lsf-header-tools"))
   }, [])
   const actions = (
-    <div className="flex w-full items-center justify-end gap-2 [&_button:focus-visible]:outline-[#ff5b36]">
+    <div
+      inert={saving}
+      className="flex w-full items-center justify-end gap-2 [&_button:focus-visible]:outline-[#ff5b36]"
+    >
       <select
         aria-label="Saved projects"
         className={input + " flex-1 sm:w-52 sm:flex-none"}
@@ -222,7 +210,7 @@ export default function ResidentialEstimator({ owner }) {
         <button
           title="Duplicate quote"
           className={btn}
-          onClick={() => update({ id: null, name: project.name + " copy" })}
+          onClick={() => update({ id: null, revision: undefined, name: project.name + " copy" })}
         >
           <Copy size={16} />
           <span className="hidden sm:inline">Duplicate</span>
@@ -231,7 +219,11 @@ export default function ResidentialEstimator({ owner }) {
     </div>
   )
   return (
-    <div className="mx-auto max-w-[1480px] space-y-4 p-3 text-slate-900 sm:px-6 sm:py-3 [&_input]:accent-[#ff5b36] [&_:focus-visible]:outline-[#ff5b36]">
+    <div
+      inert={saving}
+      aria-busy={saving}
+      className="mx-auto max-w-[1480px] space-y-4 p-3 text-slate-900 sm:px-6 sm:py-3 [&_input]:accent-[#ff5b36] [&_:focus-visible]:outline-[#ff5b36]"
+    >
       {rateRow && (
         <RateDialog
           row={rateRow}
@@ -312,7 +304,9 @@ export default function ResidentialEstimator({ owner }) {
                 ? "Storage unavailable"
                 : dirty
                   ? "Unsaved changes"
-                  : "Drafts on this browser only")}
+                  : project.id
+                    ? "Cloud draft"
+                    : "New draft")}
             {!result.valid ? (
               <span className="ml-2 text-amber-200">Check settings</span>
             ) : (
