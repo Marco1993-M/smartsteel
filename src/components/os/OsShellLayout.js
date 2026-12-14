@@ -54,10 +54,11 @@ export default function OsShellLayout({ children }) {
   const isPartnersSection = activeSection.key === "partners"
   const isRolodexSection = activeSection.key === "rolodex"
   const isManufacturingSection = activeSection.key === "manufacturing"
+  const isResidential = pathname === "/os/lsf/pricing"
   const isDashboard = pathname === "/os"
   // Clip horizontal overflow without creating a scroll container for the sticky memo toolbar.
   const shellOverflow = ["/os/memos", "/os/lsf/pricing"].includes(pathname) ? "overflow-x-clip" : "overflow-x-hidden"
-  const compactHeader = isDashboard || isCrmSection || isAnalyticsHome || isMemosSection || isAtlasSection || isPartnersSection || isRolodexSection || isManufacturingSection
+  const compactHeader = isResidential || isDashboard || isCrmSection || isAnalyticsHome || isMemosSection || isAtlasSection || isPartnersSection || isRolodexSection || isManufacturingSection
   const compactTitles = { analytics: "Analytics", memos: "Memos", partners: "Partners", rolodex: "Rolodex", manufacturing: "Manufacturing", dashboard: "Dashboard" }
 
   useEffect(() => {
@@ -212,7 +213,15 @@ export default function OsShellLayout({ children }) {
             <div className={`flex min-w-0 flex-wrap justify-between ${compactHeader ? "items-center gap-x-5 gap-y-2" : "items-start gap-4"}`}>
               <div className="min-w-0">
                 {!compactHeader ? <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{activeSection.label}</p> : null}
-                {isAtlasSection ? (
+                {isResidential ? (
+                  <h1 className="flex items-center gap-3 text-lg font-bold tracking-tight sm:text-2xl">
+                    <span className="flex items-center gap-2">
+                      <span aria-hidden="true" className="h-6 w-1.5 rounded-full bg-[#ff5b36]" />
+                      Pequeño
+                    </span>
+                    <span className="border-l border-slate-300 pl-3 text-sm font-medium tracking-normal text-slate-600">Residential quote</span>
+                  </h1>
+                ) : isAtlasSection ? (
                   <h2>
                     <Image src="/atlas/atlas-logo-horizontal-dark.png" alt="Atlas System by Smart Steel"
                       width={190} height={45} className="h-8 w-auto object-contain object-left" />
@@ -228,7 +237,7 @@ export default function OsShellLayout({ children }) {
               {isAnalyticsHome ? <div id="os-analytics-header-tools" className="min-w-0 basis-full xl:flex-1 xl:basis-auto" /> : null}
               {isMemosSection ? <div id="os-memos-header-tools" className="min-w-0 basis-full sm:flex-1 sm:basis-auto" /> : null}
               {isAtlasSection ? <div id="os-atlas-header-tools" className="min-w-0 basis-full lg:flex-1 lg:basis-auto empty:hidden" /> : null}
-              {isPartnersSection || isRolodexSection || isManufacturingSection ? (
+              {isResidential || isPartnersSection || isRolodexSection || isManufacturingSection ? (
                 <div id={`os-${activeSection.key}-header-tools`} className="min-w-0 basis-full lg:flex-1 lg:basis-auto" />
               ) : null}
               {isDashboard ? <div id="os-dashboard-header-stats" className="order-last min-w-0 basis-full empty:hidden xl:order-none xl:flex-1 xl:basis-auto" /> : null}
@@ -240,7 +249,7 @@ export default function OsShellLayout({ children }) {
                   <Link href="/os/crm?newLead=1" className="rounded-lg bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-700">+ New Lead</Link>
                 </nav>
               ) : null}
-              {!isDashboard && activeSection.status && !["analytics", "partners", "crm", "memos", "atlas", "rolodex", "manufacturing"].includes(activeSection.key) ? (
+              {!isDashboard && !isResidential && activeSection.status && !["analytics", "partners", "crm", "memos", "atlas", "rolodex", "manufacturing"].includes(activeSection.key) ? (
                 <span
                   className={`rounded-full border px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] ${OS_STATUS_META[activeSection.status]?.badgeClassName}`}
                 >
