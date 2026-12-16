@@ -1,7 +1,7 @@
 import SolarClient from "./SolarClient";
 
 export const metadata = {
-  title: "Solar Carports & Ground Mounts South Africa",
+  title: "Solar Carports & Ground Mounts South Africa | Smart Steel",
   description:
     "Explore Atlas solar carports and solar ground mount structures in South Africa. Compare applications, plan your layout and request a project estimate.",
   keywords: [
@@ -12,7 +12,7 @@ export const metadata = {
     "Atlas solar structures",
   ],
   openGraph: {
-    title: "Solar Carports & Ground Mounts South Africa",
+    title: "Solar Carports & Ground Mounts South Africa | Smart Steel",
     description:
       "Atlas steel structures for solar carports and ground-mounted solar arrays across South Africa.",
     url: "https://www.smartsteel.co.za/solar",
@@ -28,7 +28,7 @@ export const metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Solar Carports & Ground Mounts South Africa",
+    title: "Solar Carports & Ground Mounts South Africa | Smart Steel",
     description:
       "Atlas steel structures for solar carports and ground-mounted solar arrays across South Africa.",
     images: ["/solar-hero.jpg"],

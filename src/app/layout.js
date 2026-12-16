@@ -18,7 +18,6 @@ export const metadata = {
   metadataBase: new URL("https://www.smartsteel.co.za"),
   title: {
     default: "Smart Steel South Africa | Warehouses, Solar Carports & Steel Systems",
-    template: "%s | Smart Steel",
   },
   description:
     "Smart Steel South Africa designs and supplies lightweight steel warehouses, CFLC DIY kits, solar carports, roof trusses, and steel building systems.",

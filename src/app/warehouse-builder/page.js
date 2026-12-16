@@ -27,8 +27,11 @@ export const metadata = {
 
 export default function WarehouseBuilderPage() {
   return (
-    <Suspense fallback={null}>
-      <WarehouseBuilderClient />
-    </Suspense>
+    <>
+      <h1 className="sr-only">3D Steel Warehouse Builder and Price Estimator</h1>
+      <Suspense fallback={null}>
+        <WarehouseBuilderClient />
+      </Suspense>
+    </>
   )
 }

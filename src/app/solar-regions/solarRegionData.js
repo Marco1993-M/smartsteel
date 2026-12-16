@@ -204,7 +204,7 @@ export function buildSolarRegionMetadata(citySlug) {
   if (!config) return {};
 
   const canonicalPath = `/${config.legacySlug}`;
-  const title = `Solar Carports ${config.name} | Atlas 3D Builder & Pricing`;
+  const title = `Solar Carports ${config.name} Pricing & 3D Builder | Smart Steel`;
   const description = `Plan an Atlas solar carport in ${config.name}. Compare parking layouts in 3D, see a structure-only guide price and request a reviewed quote for your site.`;
 
   return {

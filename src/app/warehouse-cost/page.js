@@ -2,7 +2,7 @@ import Link from "../../components/BuilderEntryLink"
 import { getWarehouseCostPageConfig, getWarehouseCostSlugs } from "./warehouseCostData"
 
 export const metadata = {
-  title: "Atlas Warehouse Cost South Africa | Size & Price Guides",
+  title: "Warehouse Cost South Africa by Size | Smart Steel",
   description: "Compare current Atlas warehouse prices by target footprint, standard 4m module, steel finish and sheeting scope. Supply-only guides excluding VAT.",
   alternates: { canonical: "/warehouse-cost" },
   openGraph: { title: "Atlas Warehouse Cost South Africa", description: "Current modular Atlas warehouse cost guides by size.", url: "https://www.smartsteel.co.za/warehouse-cost", images: ["/og-warehouse.jpg"] },
