@@ -3,14 +3,14 @@ import Link from 'next/link';
 import SocialIcons from '../../../components/SocialIcons';
 
 export const metadata = {
-  title: 'Smart Steel Unveils New Modular Warehouses | Smart Steel',
+  title: 'Smart Steel Unveils New Modular Warehouses',
   description:
     'Explore Smart Steel’s modular warehouse range and see how the new kit systems simplify supply, transport, and installation.',
   alternates: {
     canonical: '/news/smart-steel-unveils-new-modular-warehouses',
   },
   openGraph: {
-    title: 'Smart Steel Unveils New Modular Warehouses | Smart Steel',
+    title: 'Smart Steel Unveils New Modular Warehouses',
     description:
       'Explore Smart Steel’s modular warehouse range and see how the new kit systems simplify supply, transport, and installation.',
     url: 'https://www.smartsteel.co.za/news/smart-steel-unveils-new-modular-warehouses',
@@ -26,7 +26,7 @@ export const metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Smart Steel Unveils New Modular Warehouses | Smart Steel',
+    title: 'Smart Steel Unveils New Modular Warehouses',
     description:
       'Explore Smart Steel’s modular warehouse range and see how the new kit systems simplify supply, transport, and installation.',
   },

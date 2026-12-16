@@ -3,7 +3,7 @@ import Link from "next/link"
 import BuilderEntryLink from "../../components/BuilderEntryLink"
 
 export const metadata = {
-  title: "Steel Warehouses South Africa | Atlas Kits & Custom Projects",
+  title: "Steel Warehouses South Africa | Smart Steel",
   description:
     "Price a standard Atlas steel warehouse kit in the 3D builder or request a custom warehouse quote from Smart Steel in South Africa.",
   alternates: {

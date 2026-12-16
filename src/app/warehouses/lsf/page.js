@@ -1,7 +1,7 @@
 import WarehouseSystemLandingPage from "../../../components/warehouses/WarehouseSystemLandingPage"
 
 export const metadata = {
-  title: "LSF Warehouses South Africa | Steel Warehouse Systems",
+  title: "LSF Warehouses South Africa | Smart Steel",
   description:
     "Explore LSF warehouses in South Africa for storage, workshops, poultry houses, fleet, and commercial projects. Understand the system, use the builder, or request a Smart Steel quote.",
   keywords: [
