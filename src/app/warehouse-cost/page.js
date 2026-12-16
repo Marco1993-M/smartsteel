@@ -21,6 +21,9 @@ export default function WarehouseCostHubPage() {
           <Link href="/warehouse-builder" className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-[#0043f3] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0036c4]">
             Build and price my warehouse <span aria-hidden="true" className="ml-2">→</span>
           </Link>
+          <Link href="/warehouse-cost/2027" className="mt-4 block w-fit font-semibold text-[#0043f3] hover:underline">
+            Compare 2027 warehouse budgets per m² →
+          </Link>
         </header>
 
         <section aria-labelledby="warehouse-sizes" className="mt-9">

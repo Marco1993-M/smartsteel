@@ -94,6 +94,11 @@ export default function WarehouseCostPageClient({ slug }) {
       </div>
     </section>
 
+    <div className="mx-auto max-w-7xl px-5 pb-8 md:px-8">
+      <Link href="/warehouse-cost/2027" className="font-bold text-[#0043f3] hover:underline">
+        Planning for 2027? Compare warehouse prices per m² across six sizes →
+      </Link>
+    </div>
     {config.pageEnhancement && <section className="border-y border-[#c9d9e5] bg-white py-16">
       <div className="mx-auto max-w-7xl px-5 md:px-8">
         <div className="grid gap-10 lg:grid-cols-[0.72fr_1.28fr] lg:items-start">

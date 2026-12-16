@@ -66,7 +66,7 @@ function buildBuilderUrl({ width, length, wallHeight, steelFinish, gableMode }) 
   return `/warehouse-builder?${params.toString()}`
 }
 
-function buildAtlasOption(width, length) {
+export function buildAtlasOption(width, length) {
   const wallHeight = getDefaultHeight(width)
   const prices = Object.fromEntries(FINISHES.map((finish) => [finish, Object.fromEntries(SCOPES.map((scope) => {
     const estimate = calculateAtlasWarehouseEstimate({ width, length, wallHeight, steelFinish: finish, gableMode: scope.key, sheetingProfile: "IBR", sheetingFinish: "galvanised" })
