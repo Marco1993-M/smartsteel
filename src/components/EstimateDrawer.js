@@ -1,5 +1,6 @@
 "use client"
 
+import { estimateServiceRequests } from "../lib/estimateServiceRequests.mjs"
 import { canEditSentEstimate } from "lib/sentEstimateEdit.mjs"
 import { getOsAuthHeaders } from "../lib/osClientAuth"
 import { createWarehouseAllowanceSnapshot } from "../lib/manufacturingAllowanceSnapshot.mjs"
@@ -356,18 +357,7 @@ function buildInitialState(lead, estimate) {
       typeof latestInput.claddingInstalled === "boolean"
         ? latestInput.claddingInstalled
         : String(lead?.installation || "").toLowerCase() === "installed",
-    installationRequested:
-      typeof latestInput.installationRequested === "boolean"
-        ? latestInput.installationRequested
-        : typeof builderConfiguration.installationInterest === "boolean"
-          ? builderConfiguration.installationInterest
-          : /Installation (?:support )?requested:\s*Yes\b/i.test(String(lead?.notes || "")),
-    deliveryRequested:
-      typeof latestInput.deliveryRequested === "boolean"
-        ? latestInput.deliveryRequested
-        : typeof builderConfiguration.deliveryRequired === "boolean"
-          ? builderConfiguration.deliveryRequired
-          : /Delivery (?:support )?requested:\s*Yes\b/i.test(String(lead?.notes || "")),
+    ...estimateServiceRequests(lead, latestInput),
     deliveryDistance: Number(latestInput.deliveryDistance || builderConfiguration.deliveryDistance || lead?.delivery_distance || getLeadDeliveryDistance(lead) || 0),
     transportTrips: Math.max(0, Number(latestInput.transportTrips || 0)),
     includeStructureLabour:
