@@ -1,5 +1,6 @@
 "use client"
 
+import { canEditSentEstimate } from "lib/sentEstimateEdit.mjs"
 import { crmWhatsAppNumber } from "../lib/crmWhatsApp.mjs"
 import { poultrySizingFromBrief } from "../lib/poultrySizing.mjs";
 import AtlasShowcaseReview from "./crm/AtlasShowcaseReview"
@@ -2931,6 +2932,7 @@ export default function LeadEditorDrawer({
                       {estimate.decline_reason ? <p className="mt-2 text-xs text-rose-700">Reason: {estimate.decline_reason}</p> : null}
                     </div>
                     <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1.5">
+                      {canEditSentEstimate(estimate) && <button type="button" onClick={() => openEstimateCreator({ ...estimate, editSentInPlace: true })} className={commercialActionClass}>Edit existing quote</button>}
                       <button type="button" onClick={() => openEstimateCreator(estimate)} className={commercialPrimaryActionClass}>
                         {["draft", "prepared"].includes(normalizeEstimateStatus(estimate.status)) && !estimate.won_superseded_by ? "Edit draft" : "Revise quote"}
                       </button>

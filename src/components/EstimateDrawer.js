@@ -1,5 +1,6 @@
 "use client"
 
+import { canEditSentEstimate } from "lib/sentEstimateEdit.mjs"
 import { getOsAuthHeaders } from "../lib/osClientAuth"
 import { createWarehouseAllowanceSnapshot } from "../lib/manufacturingAllowanceSnapshot.mjs"
 
@@ -684,6 +685,8 @@ function buildEstimateDraft({
       formState.productTypeLabel
     ),
     save_mode: saveMode,
+    editSent: saveMode === "update" && canEditSentEstimate(existingEstimate),
+    expectedUpdatedAt: existingEstimate?.updated_at,
     share_token: existingEstimate?.share_token,
   }
 }
@@ -808,8 +811,9 @@ export default function EstimateDrawer({
     const editRequestedDraft = initialEditRef.current && initialEditRef.current === loadedEstimate?.id
       && ["draft", "prepared"].includes(loadedEstimate.status) && !loadedEstimate.won_superseded_by
     if (loadedEstimate) initialEditRef.current = null
-    setRevisionMode(editRequestedDraft ? "update" : "new")
-  }, [lead, loadedEstimate])
+    const editSent = initialEstimate?.editSentInPlace && loadedEstimate?.id === initialEstimateId && canEditSentEstimate(loadedEstimate)
+    setRevisionMode(editRequestedDraft || editSent ? "update" : "new")
+  }, [lead, loadedEstimate, initialEstimate?.editSentInPlace, initialEstimateId])
 
   useEffect(() => {
     if (loadingFormRef.current && loadingFormRef.current !== formState) return
@@ -876,6 +880,8 @@ export default function EstimateDrawer({
   const nextVersion = getNextEstimateVersion(estimates)
   const canUpdateLoadedEstimate = Boolean(loadedEstimate?.id)
   const canEditLoadedDraft = canUpdateLoadedEstimate && ["draft", "prepared"].includes(loadedEstimate.status) && !loadedEstimate.won_superseded_by
+  const editingSent = canEditSentEstimate(loadedEstimate)
+  const canEditLoaded = canEditLoadedDraft || editingSent
   const sortedEstimates = useMemo(() => [...(estimates || [])].sort((a, b) => {
     const versionDiff = Number(b?.version_no || 0) - Number(a?.version_no || 0)
     if (versionDiff !== 0) return versionDiff
@@ -1121,7 +1127,8 @@ export default function EstimateDrawer({
   }
 
   const handleUpdateLoadedEstimate = async (openAfterSave = false) => {
-    if (!canEditLoadedDraft) return
+    if (!canEditLoaded) return
+    if (editingSent && !window.confirm(`Overwrite sent quote V${loadedEstimate.version_no}? This replaces the existing quote without creating a new version. Anyone using the shared link can see the changes. Previously downloaded PDFs stay unchanged. No email will be sent.`)) return
 
     setIsSaving(true)
     const savedEstimate = await persistEstimate(
@@ -1160,12 +1167,12 @@ export default function EstimateDrawer({
   }
 
   const handlePrimarySave = () =>
-    revisionMode === "update" && canEditLoadedDraft
+    revisionMode === "update"
       ? handleUpdateLoadedEstimate(false)
       : handleSave()
 
   const handlePrimarySaveAndOpen = () =>
-    revisionMode === "update" && canEditLoadedDraft
+    revisionMode === "update"
       ? handleUpdateLoadedEstimate(true)
       : handleSaveAndOpen()
 
@@ -1241,11 +1248,11 @@ export default function EstimateDrawer({
                       <div className="flex flex-wrap gap-2">
                         <button type="button" aria-pressed={revisionMode === "new"} onClick={() => { setRevisionMode("new"); setHasUnsavedChanges(true) }} className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold ${revisionMode === "new" ? "border-[#0043f3] bg-blue-50 text-[#0043f3]" : "border-slate-200 text-slate-600"}`}>Revise this quote</button>
                         <button type="button" aria-pressed={revisionMode === "alternative"} onClick={startAdditionalQuote} className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold ${revisionMode === "alternative" ? "border-[#0043f3] bg-blue-50 text-[#0043f3]" : "border-slate-200 text-slate-600"}`}>Create an additional quote</button>
-                        {canEditLoadedDraft && <button type="button" aria-pressed={revisionMode === "update"} onClick={() => setRevisionMode("update")} className={`min-h-9 rounded-xl px-3 py-2 text-xs font-semibold ${revisionMode === "update" ? "bg-slate-100 text-slate-950" : "text-slate-500"}`}>Edit draft V{loadedEstimate.version_no}</button>}
+                        {canEditLoaded && <button type="button" aria-pressed={revisionMode === "update"} onClick={() => setRevisionMode("update")} className={`min-h-9 rounded-xl px-3 py-2 text-xs font-semibold ${revisionMode === "update" ? "bg-slate-100 text-slate-950" : "text-slate-500"}`}>{editingSent ? "Edit existing quote" : "Edit draft"} V{loadedEstimate.version_no}</button>}
                       </div>
                     ) : null}
                   </div>
-              {loadedEstimate && <p role="status" className="mt-2 text-xs leading-5 text-slate-600">{revisionMode === "alternative" ? (isAtlasWarehouseEstimateProduct(formState.productType) ? "Additional quote starts with standard pricing for one warehouse. Add any services or discounts for this quote separately." : "Additional work: starts a separate quote using the loaded scope as a starting point. Give it a distinct title. Both quotes can be accepted independently.") : revisionMode === "update" ? `Editing unsent draft V${loadedEstimate.version_no}. This updates the draft without creating a revision.` : `Revising V${loadedEstimate.version_no}: saves a new version of this quote. The previous version stays in history. An accepted order changes only when you confirm the new won version in Commercial.`}</p>}
+              {loadedEstimate && <p role="status" className="mt-2 text-xs leading-5 text-slate-600">{revisionMode === "alternative" ? (isAtlasWarehouseEstimateProduct(formState.productType) ? "Additional quote starts with standard pricing for one warehouse. Add any services or discounts for this quote separately." : "Additional work: starts a separate quote using the loaded scope as a starting point. Give it a distinct title. Both quotes can be accepted independently.") : revisionMode === "update" ? editingSent ? `Editing sent quote V${loadedEstimate.version_no} in place. Saving changes the shared quote without sending another email.` : `Editing unsent draft V${loadedEstimate.version_no}. This updates the draft without creating a revision.` : `Revising V${loadedEstimate.version_no}: saves a new version of this quote. The previous version stays in history. An accepted order changes only when you confirm the new won version in Commercial.`}</p>}
                     </section>
                   ) : null}
                   <div>
@@ -2193,7 +2200,7 @@ export default function EstimateDrawer({
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Save size={16} />
-                  {isSaving ? "Saving..." : revisionMode === "update" && canEditLoadedDraft ? `Update V${loadedEstimate?.version_no}` : revisionMode === "alternative" ? `Save additional quote V${nextVersion}` : loadedEstimate ? `Save revision V${nextVersion}` : `Save quote V${nextVersion}`}
+                  {isSaving ? "Saving..." : revisionMode === "update" ? `Update V${loadedEstimate?.version_no}` : revisionMode === "alternative" ? `Save additional quote V${nextVersion}` : loadedEstimate ? `Save revision V${nextVersion}` : `Save quote V${nextVersion}`}
                 </button>
                 </div>
                 </div>
