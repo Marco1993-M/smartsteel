@@ -1,5 +1,6 @@
 "use client"
 
+import { updateSentEstimate } from "lib/sentEstimateEdit.mjs"
 import { missingLeadFields, saveLeadFields, storeCrmData } from "../../lib/crmPersistence.mjs"
 
 import { useEffect, useMemo, useRef, useState } from "react"
@@ -694,6 +695,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
   const [fallbackFieldValues, setFallbackFieldValues] = useState({})
   const [leadEstimates, setLeadEstimates] = useState({})
   const [leadInvoices, setLeadInvoices] = useState({})
+  const [initialEstimate, setInitialEstimate] = useState(null)
   const [estimatingLead, setEstimatingLead] = useState(null)
   const [invoicingLead, setInvoicingLead] = useState(null)
   const [dailyTasks, setDailyTasks] = useState([])
@@ -1229,7 +1231,8 @@ export default function CrmWorkspace({ mode = "legacy" }) {
     }
   }
 
-  const handleOpenEstimate = async (lead) => {
+  const handleOpenEstimate = async (lead, estimate = null) => {
+    setInitialEstimate(estimate?.id ? estimate : null)
     if (!lead?.id || lead.builder_submission_id || lead.design_reference) {
       setEstimatingLead(lead)
       return
@@ -1385,6 +1388,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
 
     const leadId = estimateDraft.lead.id
     const existingForLead = leadEstimates[leadId] || []
+    const editSent = estimateDraft.editSent === true
     const isEstimateUpdate = estimateDraft.save_mode === "update" && Boolean(estimateDraft.id)
     const initialVersion = Number(estimateDraft.version_no) || getNextEstimateVersion(existingForLead)
     const shareToken = estimateDraft.share_token || generateShareToken()
@@ -1439,7 +1443,9 @@ export default function CrmWorkspace({ mode = "legacy" }) {
     let insertResult = null
 
     try {
-      insertResult = isEstimateUpdate
+      insertResult = editSent
+        ? await updateSentEstimate(supabase, estimateDraft, estimatePayload)
+        : isEstimateUpdate
         ? await supabase
             .from("estimates")
             .update(estimateInsertPayload)
@@ -1508,7 +1514,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
           : await supabase.from("estimates").insert([estimateInsertPayload]).select()
       }
     } catch (error) {
-      if (!isNetworkLoadError(error)) {
+      if (editSent || !isNetworkLoadError(error)) {
         throw error
       }
 
@@ -1549,14 +1555,14 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       ...currentLead,
       quote_value: estimateDraft.total,
       product_type: estimateDraft.product_type || currentLead?.product_type,
-      next_action: `Review and send Estimate V${estimatePayload.version_no} to the client.`,
+      next_action: editSent ? currentLead?.next_action : `Review and send Estimate V${estimatePayload.version_no} to the client.`,
       estimate_request: estimateDraft.estimate_request,
     })
 
     const updatePayload = {
       quote_value: estimateDraft.total,
       product_type: updatedLead.product_type,
-      next_action: updatedLead.next_action,
+      ...(!editSent && { next_action: updatedLead.next_action }),
       estimate_request: updatedLead.estimate_request,
     }
 
@@ -1578,7 +1584,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
         lead_id: leadId,
         type: "update",
         user_name: "System",
-        description: `Estimate V${estimatePayload.version_no} ${isEstimateUpdate ? "updated" : "prepared"}. It has not been marked as sent.`,
+        description: editSent ? `Sent estimate V${initialVersion} updated in place. No new email sent.` : `Estimate V${estimatePayload.version_no} ${isEstimateUpdate ? "updated" : "prepared"}. It has not been marked as sent.`,
         timestamp: new Date().toISOString(),
       },
     ])
@@ -3047,6 +3053,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
 
       {estimatingLead && (
         <EstimateDrawer
+          initialEstimate={initialEstimate}
           lead={estimatingLead}
           estimates={leadEstimates[estimatingLead.id] || []}
           onClose={() => setEstimatingLead(null)}
