@@ -9,7 +9,7 @@ export default function ManufacturingProgress({ order, data, compact = false, pr
       <span className={embedded ? "font-semibold text-sky-100" : "font-semibold text-[#001d2e]"}>Project progress{preview ? ' · unsaved preview' : ''}</span>
       <span className={embedded ? "text-sky-200" : "text-slate-500"}>{order.status === 'cancelled' ? 'Cancelled' : order.status === 'complete' ? 'Closed' : current ? `Next: ${current.label}` : 'All milestones recorded'}</span>
     </div>
-    <ol aria-label="Project milestones" className={compact ? 'grid grid-cols-7 gap-1.5' : 'grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7'}>
+    <ol aria-label="Project milestones" className={compact ? 'grid grid-flow-col auto-cols-fr gap-1.5' : `grid grid-cols-2 gap-3 sm:grid-cols-4 ${steps.length === 8 ? 'lg:grid-cols-8' : 'lg:grid-cols-7'}`}>
       {steps.map((step) => <li key={step.key} aria-current={step.state === 'current' ? 'step' : undefined} title={`${step.label}: ${step.state === 'done' ? 'Recorded' : step.state === 'current' ? 'Next required milestone' : 'Not recorded'}`} className="min-w-0">
         <div className={`h-2 rounded-full ${step.state === 'done' ? (embedded ? 'bg-sky-400' : 'bg-[#0043f3]') : step.state === 'current' ? (embedded ? 'bg-sky-100/15 ring-1 ring-sky-300' : 'bg-blue-100 ring-1 ring-[#0043f3]') : embedded ? 'bg-white/15' : 'bg-slate-200'}`} />
         <span className={`${compact ? 'sr-only' : 'mt-2 flex items-start gap-1 text-xs leading-5'} ${embedded ? (step.state === 'current' ? 'font-semibold text-sky-200' : 'text-slate-200') : step.state === 'current' ? 'font-semibold text-[#0043f3]' : 'text-slate-600'}`}>
