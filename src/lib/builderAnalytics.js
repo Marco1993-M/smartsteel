@@ -12,6 +12,7 @@ export const BUILDER_TYPES = {
 export const BUILDER_FUNNEL_EVENTS = {
   entryClicked: "builder_entry_clicked",
   viewed: "builder_viewed",
+  quoteClicked: "quote_clicked",
   configurationStarted: "configuration_started",
   pricingDisplayed: "pricing_displayed",
   leadFormViewed: "lead_form_viewed",
@@ -63,15 +64,22 @@ function cleanProperties(properties) {
 }
 
 export function trackBuilderFunnelEvent(builder, eventName, properties = {}, options = {}) {
+  try { sendEvent(builder, eventName, properties, options) } catch { /* Storage restrictions must not block quotes. */ }
+}
+
+function sendEvent(builder, eventName, properties, options) {
   if (typeof window === "undefined" || !builder || !eventName) return
 
   const journey = getJourney(builder)
   const onceKey = `${JOURNEY_PREFIX}.sent.${journey.id}.${eventName}`
   const eventWasRecorded = Boolean(window.sessionStorage.getItem(onceKey))
-  const dedupeKey = options.dedupeKey ? `${onceKey}.${options.dedupeKey}` : onceKey
+  const edit = eventName === "configuration_started" && properties.first_field && properties.first_field !== "accepted_default"
+  const suffix = options.dedupeKey || (edit ? "explicit-edit" : "")
+  const dedupeKey = suffix ? `${onceKey}.${suffix}` : onceKey
   if (options.once !== false && window.sessionStorage.getItem(dedupeKey)) return
 
-  const entry = readJson(window.sessionStorage, `${ENTRY_PREFIX}.${builder}`)
+  const saved = readJson(window.sessionStorage, `${ENTRY_PREFIX}.${builder}`)
+  const entry = saved?.journeyId === journey.id ? saved : null
   let referrerPath = ""
   try {
     const referrer = new URL(document.referrer)
@@ -88,10 +96,16 @@ export function trackBuilderFunnelEvent(builder, eventName, properties = {}, opt
     entryPage: entry?.sourcePage || referrerPath || sourcePage,
     configurationId: options.configurationId || null,
     deviceCategory: getDeviceCategory(),
-    properties: cleanProperties(properties),
+    properties: cleanProperties(eventName === "builder_viewed" ? {
+      ...properties, ...captureLanding(), automated: navigator.webdriver === true,
+      price_visibility_tracking: typeof IntersectionObserver !== "undefined",
+      internal: localStorage.getItem("smartsteel.analytics.internal") === "1",
+      tracked_click: Boolean(entry),
+      placement: new URLSearchParams(location.search).get("sourcePlacement")?.match(/^[\w-]{1,60}$/)?.[0],
+    } : properties),
   }
 
-  if (typeof window.gtag === "function" && (!options.dedupeKey || !eventWasRecorded)) {
+  if (typeof window.gtag === "function" && (!suffix || !eventWasRecorded)) {
     window.gtag("event", eventName, {
       builder_type: builder,
       builder_journey_id: journey.id,
@@ -113,10 +127,35 @@ export function trackBuilderFunnelEvent(builder, eventName, properties = {}, opt
 
 export function trackBuilderEntry(builder, linkText = "") {
   if (typeof window === "undefined" || !builder) return
+  try { recordEntry(builder, linkText) } catch { /* Allow navigation without storage. */ }
+}
+
+function recordEntry(builder, linkText) {
   window.sessionStorage.removeItem(`${JOURNEY_PREFIX}.${builder}`)
   window.sessionStorage.setItem(`${ENTRY_PREFIX}.${builder}`, JSON.stringify({
+    journeyId: getJourney(builder).id,
     sourcePage: window.location.pathname,
     recordedAt: Date.now(),
   }))
   trackBuilderFunnelEvent(builder, BUILDER_FUNNEL_EVENTS.entryClicked, { link_text: linkText }, { once: false })
+}
+
+export function captureLanding() {
+  const key = "smartsteel.analytics.landing"
+  const prior = readJson(sessionStorage, key)
+  const params = new URLSearchParams(location.search)
+  const ref = document.referrer ? new URL(document.referrer) : null
+  const external = ref && ref.origin !== location.origin ? ref.hostname : ""
+  const source = params.get("utm_source")?.toLowerCase() || ""
+  const paid = /^(cpc|ppc|paid|paid_search)$/i.test(params.get("utm_medium"))
+  if (prior && Date.now() - prior.time < JOURNEY_TTL_MS && !params.has("gclid") && !source) return prior.data
+  const channel = params.has("gclid") || (paid && source === "google") ? "Google Ads"
+    : /^(facebook|fb|instagram|meta)$/.test(source) || /(^|\.)(facebook|instagram)\.com$/.test(external) ? "Meta"
+    : source ? "Campaign"
+    : /(^|\.)google\.(com|co\.za|[a-z]{2})$/.test(external) ? "Google referral"
+    : external ? "External referral" : "Direct / unknown"
+  const data = { channel, referrer_host: external, landing: location.pathname,
+    campaign: params.get("utm_campaign")?.match(/^[\w-]{1,60}$/)?.[0] }
+  sessionStorage.setItem(key, JSON.stringify({ time: Date.now(), data }))
+  return data
 }
