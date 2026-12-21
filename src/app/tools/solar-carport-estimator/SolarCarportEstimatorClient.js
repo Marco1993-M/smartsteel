@@ -9,6 +9,7 @@ import { ATLAS_SOLAR_CARPORT_PARKING_WIDTH_METRES } from "lib/atlasSolarCarportP
 import { getAtlasSolarCarportPanelCount, getAtlasSolarCarportSiteLayout, isAtlasSolarCarportLayoutValid, normalizeAtlasSolarCarportRuns, placeAtlasSolarCarportRun } from "lib/atlasSolarCarportLayouts"
 import { calculateSolarEstimate, formatCurrency } from "../../../lib/estimates/solarEstimate"
 import { BUILDER_FUNNEL_EVENTS, BUILDER_TYPES, trackBuilderFunnelEvent } from "../../../lib/builderAnalytics"
+import { useBuilderActivity } from "../../../lib/useBuilderActivity"
 
 const DEFAULT_CLEARANCE_HEIGHT = 2.4
 const DEFAULT_SOLAR_PANEL_WATTAGE = 550
@@ -173,6 +174,7 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
   const totalPanelCapacity = parkingRuns.reduce((sum, run) => sum + run.moduleCount, 0)
   const estimatedPowerKwp = totalPanelCapacity * DEFAULT_SOLAR_PANEL_WATTAGE / 1000
 
+  useBuilderActivity(BUILDER_TYPES.solarCarport, "#solar-carport-workspace", true, estimate.meta.pricingReady)
   useEffect(() => {
     trackBuilderFunnelEvent(BUILDER_TYPES.solarCarport, BUILDER_FUNNEL_EVENTS.viewed, {
       product: "Atlas Solar Carport",
@@ -254,6 +256,7 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
     "Please get in touch with me about the next step.",
   ].join("\n")
   const openEnquiry = (channel = "quote") => {
+    trackBuilderFunnelEvent(BUILDER_TYPES.solarCarport, BUILDER_FUNNEL_EVENTS.quoteClicked)
     setContactChannel(channel)
     setShowEnquiryForm(true)
     setActiveStage("enquire")
@@ -730,7 +733,7 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#0043f3]">Structure-only guide</p>
-                  <p className="mt-1 text-3xl font-bold tracking-[-0.04em] text-[#001d2e]">{priceLabel}</p>
+                  <p data-solar-price className="mt-1 text-3xl font-bold tracking-[-0.04em] text-[#001d2e]">{priceLabel}</p>
                 </div>
                 <p className="pb-1 text-xs font-semibold text-slate-500">Excl. VAT</p>
               </div>
@@ -769,6 +772,7 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
                 type="button"
                 onClick={() => {
                   setContactChannel("quote")
+                  trackBuilderFunnelEvent(BUILDER_TYPES.solarCarport, BUILDER_FUNNEL_EVENTS.quoteClicked)
                   setShowEnquiryForm(true)
                   setActiveStage("enquire")
                 }}
@@ -796,7 +800,7 @@ export default function SolarCarportEstimatorClient({ initialInput = {} }) {
                     <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Your saved plan</p>
                     <p className="mt-1 text-sm font-semibold text-[#001d2e]">{totalParkingSpaces} spaces · {parkingRuns.length} run{parkingRuns.length === 1 ? "" : "s"}</p>
                   </div>
-                  <p className="shrink-0 text-sm font-bold text-[#0043f3]">{priceLabel}</p>
+                  <p data-solar-price className="shrink-0 text-sm font-bold text-[#0043f3]">{priceLabel}</p>
                 </div>
 
                 <fieldset className="mt-5 rounded-xl border border-slate-200 bg-white p-4">

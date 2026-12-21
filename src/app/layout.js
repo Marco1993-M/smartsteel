@@ -2,6 +2,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import Script from "next/script";
 import "./globals.css";
 import AppShell from "../components/AppShell";
+import BuilderLanding from "../components/BuilderLanding";
 import AnnouncementBanner from "../components/AnnouncementBanner";
 
 const geistSans = Geist({
@@ -77,6 +78,7 @@ export default function RootLayout({ children }) {
         </Script>
       </head>
       <body className={`${geistSans.variable} ${geistMono.variable} antialiased`}>
+        <BuilderLanding />
         {/*<AnnouncementBanner />*/}
         <AppShell>{children}</AppShell>
       </body>

@@ -50,6 +50,7 @@ import {
   WAREHOUSE_SHEETING_COLORS,
 } from "../../lib/warehouseBuilderStore"
 import { BUILDER_FUNNEL_EVENTS, BUILDER_TYPES, trackBuilderFunnelEvent } from "../../lib/builderAnalytics"
+import { useBuilderActivity } from "../../lib/useBuilderActivity"
 
 const ATLAS_WAREHOUSE_LENGTH_OPTIONS = ATLAS_LENGTH_OPTIONS
 
@@ -556,6 +557,7 @@ export default function WarehouseBuilderClient() {
     [shareableConfiguration]
   )
 
+  useBuilderActivity(BUILDER_TYPES.warehouse, "main", configurationReady)
   useEffect(() => {
     if (!configurationReady) return
     trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.viewed, {
@@ -1249,6 +1251,7 @@ export default function WarehouseBuilderClient() {
 
 
   const openQuote = () => {
+    trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.quoteClicked)
     setApplyingForShowcase(false)
     setSubmissionIntent("review")
     setShowLeadForm(true)
@@ -1824,6 +1827,7 @@ export default function WarehouseBuilderClient() {
                   onClick={() => {
                     setApplyingForShowcase(false)
                     setSubmissionIntent("review")
+                    if (!showLeadForm) trackBuilderFunnelEvent(BUILDER_TYPES.warehouse, BUILDER_FUNNEL_EVENTS.quoteClicked)
                     setShowLeadForm((open) => !open)
                     if (!showLeadForm) trackBuilderEvent("warehouse_builder_review_opened", { system: isAtlasWarehouse ? "atlas" : "lsf" })
                   }}

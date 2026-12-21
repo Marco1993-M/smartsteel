@@ -13,6 +13,7 @@ import {
   formatCurrency,
 } from "../../../lib/estimates/solarEstimate"
 import { BUILDER_FUNNEL_EVENTS, BUILDER_TYPES, trackBuilderFunnelEvent } from "../../../lib/builderAnalytics"
+import { useBuilderActivity } from "../../../lib/useBuilderActivity"
 
 const GroundMountPreview = dynamic(
   () => import("../../../components/ground-mount/GroundMountPreview"),
@@ -164,6 +165,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
     }
   }, [groundMountRuns.length, layout, runLayouts, totalPanelCount])
 
+  useBuilderActivity(BUILDER_TYPES.groundMount, "#ground-mount-estimator")
   useEffect(() => {
     trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.viewed, {
       product: "Atlas Solar Ground Mount",
@@ -352,6 +354,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
   }
 
   const continueToEnquiry = () => {
+    trackBuilderFunnelEvent(BUILDER_TYPES.groundMount, BUILDER_FUNNEL_EVENTS.quoteClicked)
     setContactChannel("quote")
     setCurrentStep(3)
     window.setTimeout(() => {
@@ -636,7 +639,7 @@ export default function GroundMountEstimatorClient({ variant = "section" }) {
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#0043f3]">
               Indicative budget
             </p>
-            <p className="mt-1 text-xl font-bold tracking-[-0.03em] text-[#001d2e]">
+            <p data-solar-price className="mt-1 text-xl font-bold tracking-[-0.03em] text-[#001d2e]">
               {formatCurrency(estimate.pricing.estimatedTotal)}
             </p>
             <p className="mt-1 text-[11px] text-slate-500">Excl. VAT · structure only</p>
