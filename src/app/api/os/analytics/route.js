@@ -6,6 +6,7 @@ import { NextResponse } from "next/server"
 import { buildCommercialEfficiency } from "lib/commercialEfficiency.mjs"
 import { requireOsAuth } from "lib/osRouteAuth"
 import { supabaseServer } from "lib/supabase-server"
+import { builderTraffic } from "lib/builderTraffic.mjs"
 
 export const runtime = "nodejs"
 
@@ -287,7 +288,7 @@ function buildBuilderFunnelPeriod(records, start, end) {
     const events = groupedEvents.get(key)
     return { key, label, ...summarize(events), devices: summarizeDevices(events) }
   })
-  return { ...summarize(inPeriod), builders, warehouseEntries }
+  return { ...summarize(inPeriod), builders, warehouseEntries, traffic: builderTraffic(inPeriod, BUILDER_LABELS) }
 }
 
 function buildBuilderFunnels(records, start, end, previousStart, previousEnd) {

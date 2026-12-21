@@ -7,6 +7,9 @@ const BUILDERS = new Set(["warehouse", "solar_carport", "ground_mount"])
 const EVENTS = new Set([
   "builder_entry_clicked",
   "builder_viewed",
+  "builder_visible",
+  "builder_engaged",
+  "quote_clicked",
   "configuration_started",
   "pricing_displayed",
   "lead_form_viewed",
@@ -61,6 +64,13 @@ export async function POST(request) {
     ...(body.eventName === "lead_validation_blocked" ? { field } : {}),
   } : cleanProperties(body.properties)
 
+  if (body.eventName === "builder_viewed") {
+    const agent = request.headers.get("user-agent") || ""
+    const local = ["localhost", "127.0.0.1", "[::1]"].includes(new URL(request.url).hostname)
+    properties.quality = local || process.env.VERCEL_ENV === "preview" || properties.internal === true ? "internal"
+      : /bot\b|crawler|spider|headlesschrome|lighthouse|pagespeed|slurp|bingpreview|facebookexternalhit/i.test(agent) ? "crawler"
+      : properties.automated === true ? "automation" : agent ? "eligible" : "unknown"
+  }
   const { error } = await supabaseServer.from("builder_funnel_events").insert({
     event_id: body.eventId,
     session_id: body.sessionId,
