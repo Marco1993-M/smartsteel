@@ -101,6 +101,38 @@ function BuilderDeviceBreakdown({ builders, warehouseEntries = [] }) {
   </section>
 }
 
+const trafficColumns = ["Builder", "Segment", "Views", "Visible", "10s active", "Engaged", "Edited", "Price seen", "Quote clicks", "Forms", "Leads", "Lead %"]
+const trafficValues = r => [r.builder, r.label, r.views, r.visible, r.active, r.engaged, r.edits, r.price, r.clicks, r.forms, r.leads, r.rate]
+
+function TrafficQuality({ rows }) {
+  const [group, setGroup] = useState("Audience")
+  const groups = ["Audience", "Classification", "Hourly bursts", "Channels", "Devices", "Entry pages", "Landing pages", "Referring domains", "Campaigns", "Placements"]
+  const filtered = rows.filter(r => r.group === group && r.builder !== "All builders")
+  return <section className={panel}>
+    <Heading eyebrow="Traffic quality" title="View to lead" detail="Qualified excludes internal, flagged and unclassified views. Engaged requires an edit, quote click, form start or 10 visible seconds after interaction." />
+    <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      {["Raw", "Qualified", "Engaged"].map(label => {
+        const row = rows.find(r => r.builder === "All builders" && r.label === label)
+        return <div className="border-l-2 border-[#0043f3] pl-4" key={label}>
+          <p className="text-sm font-semibold">{label}</p>
+          <strong className="text-2xl">{percent(row?.rate)}</strong>
+          <p className="text-xs text-slate-600">{row ? `${row.leads} leads / ${row.views} views` : "No measured views"}</p>
+        </div>
+      })}
+    </div>
+    <select aria-label="Traffic breakdown" value={group} onChange={e => setGroup(e.target.value)} className="mb-3 rounded-lg border border-slate-300 bg-white p-2 text-sm">
+      {groups.map(g => <option key={g}>{g}</option>)}
+    </select>
+    <p className="mb-3 text-xs text-slate-600">{group === "Hourly bursts" ? "30+ raw views per builder, device and hour. Review only, not proof of automation." : group === "Classification" || group === "Audience" ? "Older visits lack quality and engagement signals. Automatic configuration starts do not count as edits." : "Qualified journeys only. Attribution reflects available browser signals."}</p>
+    {filtered.length ? <div className="max-h-96 overflow-auto"><table className="w-full whitespace-nowrap text-left text-sm tabular-nums">
+      <thead className="sticky top-0 bg-slate-100"><tr>{trafficColumns.map(c => <th key={c} className="p-2">{c}</th>)}</tr></thead>
+      <tbody>{filtered.map(r => <tr key={JSON.stringify([r.builder,r.label])} className="border-b border-slate-100">
+        {trafficValues(r).map((v,i) => <td className="p-2" key={i}>{v}</td>)}
+      </tr>)}</tbody>
+    </table></div> : <Empty>No matching journeys for this period.</Empty>}
+  </section>
+}
+
 function BuilderFunnel({ data }) {
   if (!data?.available) return <section className={panel}><Heading eyebrow="Builder analytics" title="Builder funnel tracking is ready" detail="Apply the builder funnel database migration to begin collecting anonymous journey events." /><Empty>No builder journey data is available yet. Run supabase/smart_steel_builder_funnel_analytics.sql, then publish the site.</Empty></section>
 
@@ -112,6 +144,7 @@ function BuilderFunnel({ data }) {
       <Stat label="WhatsApp handoffs" value={formatNumber(data.whatsappHandoffs)} note="Recorded after a builder journey" />
       <Stat label="Submission failures" value={formatNumber(data.submissionFailures)} note={data.submissionFailures ? "Review failed lead attempts" : "No failed attempts recorded"} />
     </div>
+    {hasData && data.traffic && <TrafficQuality rows={data.traffic} />}
 
     {!hasData ? <section className={panel}><Heading eyebrow="Collection started" title="Waiting for the first complete journeys" detail="Events will appear here as visitors use the three builders." /><Empty>The tracker is connected. Select a later reporting period after production traffic begins flowing.</Empty></section> : <>
       <section className={panel}>
@@ -291,6 +324,7 @@ function exportPerformance(data, tab) {
       ])
       section('Journey stages', ['Stage', 'Journeys', 'Share of views (%)'],
         funnel.stages.map(stage => [stage.label, stage.value, stage.rate]))
+      if (funnel.traffic) section('Traffic quality', ['Breakdown', ...trafficColumns], funnel.traffic.map(r => [r.group, ...trafficValues(r)]))
 
       const counts = record => {
         const stages = Object.fromEntries(record.stages.map(stage => [stage.key, stage]))
