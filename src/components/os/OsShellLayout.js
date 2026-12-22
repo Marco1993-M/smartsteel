@@ -16,7 +16,6 @@ import {
   LayoutDashboard,
   PanelLeftClose,
   PanelLeftOpen,
-  PanelsTopLeft,
   Settings,
   UsersRound,
 } from "lucide-react"
@@ -30,7 +29,6 @@ const SECTION_ICONS = {
   memos: FileText,
   projects: FolderKanban,
   atlas: Boxes,
-  lsf: PanelsTopLeft,
   partners: Handshake,
   rolodex: ContactRound,
   manufacturing: Factory,
@@ -60,6 +58,7 @@ function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobil
         .ss-nav nav a:hover,.ss-nav button:hover { background:#ffffff0e; color:white }
         .ss-nav nav a[aria-current] { color:white; background:#ffffff14; font-weight:650 }
         .ss-nav nav a[aria-current]::before { content:''; position:absolute; left:0; top:50%; transform:translateY(-50%); height:20px; width:3px; background:#ff3751; border-radius:3px }
+        .ss-nav nav a[data-pequeno][aria-current]::before { background:#ff5b36 }
         .ss-nav sup { margin-left:auto; font:bold 10px/17px Arial; top:auto; background:#ffca59; color:#101924; padding:0 5px; border-radius:10px }
         @media (min-width:64rem) {
           .ss-nav { position:fixed; inset:0 auto 0 0; z-index:40; width:260px; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column }
@@ -109,11 +108,16 @@ function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobil
           const name = badge ? `${label} · ${newPartnerOpportunityCount} new partner opportunities` : label
           return (
             <Link key={key} href={href} aria-label={name} aria-current={current ? "page" : undefined}
+              data-pequeno={key === "lsf" ? "" : undefined}
               data-break={key === "atlas" || key === "manufacturing" ? "" : undefined}
               title={sidebarCollapsed ? name : undefined} onClick={() => setMobileNavOpen(false)}>
               {key === "atlas" ? (
                 <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
                   <path fill="currentColor" d="M1 18 6.3 4.4C7.5 1 12.5 1 13.7 4.4L19 18H14L10 5.2 6 18Z" />
+                </svg>
+              ) : key === "lsf" ? (
+                <svg width="20" height="20" viewBox="0 0 180 180" aria-hidden="true">
+                  <path fill="white" fillRule="evenodd" d="M36 14 140 1 143 20 39 34Z M38 55H142V180H38Z M56 73V162H124V73Z" />
                 </svg>
               ) : <Icon size={19} strokeWidth={1.8} aria-hidden="true" />}
               <span>{label}</span>
