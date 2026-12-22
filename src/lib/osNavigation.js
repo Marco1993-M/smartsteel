@@ -45,7 +45,7 @@ export const OS_SECTIONS = [
   },
   {
     key: "lsf",
-    label: "LSF Line",
+    label: "Pequeño",
     href: "/os/lsf",
     description: "Light steel frame products, systems, pricing, and engineering.",
     status: "active_build",
