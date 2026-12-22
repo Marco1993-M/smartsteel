@@ -38,6 +38,67 @@ const SECTION_ICONS = {
   settings: Settings,
 }
 
+function OsLoader() {
+  return (
+    <>
+      <style>{`
+      .os-loader {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: grid;
+        place-content: center;
+        justify-items: center;
+        gap: 18px;
+        background: radial-gradient(ellipse at 50% 42%, white 12%, #f6f9fc 60%, #e9eff6);
+        color: #001d2e;
+        font: 700 23px/1.2 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+        letter-spacing: -.045em;
+      }
+      .os-loader span { font-weight: 400; color: #62748a }
+      .os-track { width: 144px; height: 3px; overflow: hidden; border-radius: 4px; background: #dce5ee }
+      .os-track::after { content: ""; display: block; width: 38%; height: 100%; border-radius: inherit; background: #e31837 }
+      @media (prefers-reduced-motion: no-preference) {
+        .os-corner { animation: os-assemble 2.8s cubic-bezier(.22,.7,.25,1) infinite }
+        .os-bottom { --shift: 9px }
+        .os-glint { animation: os-polish 2.8s ease-in-out infinite }
+        .os-track::after { animation: os-travel 1.4s ease-in-out infinite alternate }
+      }
+      @keyframes os-assemble {
+        0%, 100% { transform: translate(var(--shift, -9px), var(--shift, -9px)) }
+        20%, 78% { transform: translate(0, 0) }
+      }
+      @keyframes os-polish {
+        0%, 20% { transform: translateX(0) }
+        60%, 100% { transform: translateX(110px) }
+      }
+      @keyframes os-travel { to { transform: translateX(163%) } }
+      `}</style>
+      <div className="os-loader" role="status" aria-label="Loading Smart Steel OS">
+        <svg aria-hidden="true" width="88" height="96" viewBox="-14 -10 90 100">
+          <defs>
+            <clipPath id="os-steel-band">
+              <path d="M0 51 46 0H62V29L16 80H0Z" />
+            </clipPath>
+            <linearGradient id="os-steel-glint">
+              <stop stopColor="white" stopOpacity="0" />
+              <stop offset=".5" stopColor="white" stopOpacity=".6" />
+              <stop offset="1" stopColor="white" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          <path className="os-corner" fill="#e31837" d="M0 0H34L0 38Z" />
+          <g clipPath="url(#os-steel-band)">
+            <rect width="62" height="80" fill="#45484c" />
+            <rect className="os-glint" x="-44" y="-10" width="36" height="100" fill="url(#os-steel-glint)" />
+          </g>
+          <path className="os-corner os-bottom" fill="#e31837" d="M62 80H28L62 42Z" />
+        </svg>
+        <div aria-hidden="true">Smart Steel <span>OS</span></div>
+        <div aria-hidden="true" className="os-track" />
+      </div>
+    </>
+  )
+}
+
 export default function OsShellLayout({ children }) {
   const pathname = usePathname()
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
@@ -89,15 +150,7 @@ export default function OsShellLayout({ children }) {
     })
   }
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-[linear-gradient(180deg,_#ffffff_0%,_#f8fafc_32%,_#e2e8f0_100%)] px-4 text-slate-900">
-        <div className="rounded-3xl border border-slate-200 bg-white/90 px-8 py-6 text-sm text-slate-600 shadow-sm">
-          Loading Smart Steel OS...
-        </div>
-      </div>
-    )
-  }
+  if (loading) return <OsLoader />
 
   if (!user) return null
 
