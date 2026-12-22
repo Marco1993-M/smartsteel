@@ -38,6 +38,94 @@ const SECTION_ICONS = {
   settings: Settings,
 }
 
+function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, activeSection, pathname, newPartnerOpportunityCount }) {
+  const Toggle = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose
+  return (
+    <aside className={`os-shell-sidebar ss-nav ${sidebarCollapsed ? "ss-compact" : ""}`}>
+      <style>{`
+        .ss-nav { background:#101924; color:white; padding:0 14px; min-width:0; font:500 14px/1.3 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif }
+        .ss-nav a,.ss-nav button { display:flex; align-items:center; gap:13px; text-decoration:none; color:inherit; border-radius:13px; min-height:44px; cursor:pointer }
+        .ss-nav button { justify-content:center; color:#b5c3d0; width:40px; min-height:40px }
+        .ss-nav a:focus-visible,.ss-nav button:focus-visible { outline:2px solid #fff; outline-offset:2px }
+        .ss-nav header { display:flex; justify-content:space-between; align-items:center; min-height:74px }
+        .ss-nav .ss-brand { font-size:18px; font-weight:700; letter-spacing:-.7px; white-space:nowrap; gap:11px }
+        .ss-brand small { display:block; font-size:12px; font-weight:500; letter-spacing:0; color:#b5c3d0; margin-top:2px }
+        .ss-brand em { font-style:normal; color:#acbbca; font-weight:400 }
+        .ss-nav .ss-toggle { display:none }
+        .ss-nav .ss-menu { width:auto; padding:0 14px; border:1px solid #ffffff26; color:white; font-size:13px }
+        .ss-nav nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:4px; padding-bottom:16px }
+        .ss-nav nav[data-open=false] { display:none }
+        .ss-nav nav a { position:relative; color:#beccdb; padding:0 12px; font-size:13px; gap:9px }
+        .ss-nav nav svg { flex:none }
+        .ss-nav nav a:hover,.ss-nav button:hover { background:#ffffff0e; color:white }
+        .ss-nav nav a[aria-current] { color:white; background:#ffffff14; font-weight:650 }
+        .ss-nav nav a[aria-current]::before { content:''; position:absolute; left:0; top:50%; transform:translateY(-50%); height:20px; width:3px; background:#ff3751; border-radius:3px }
+        .ss-nav sup { margin-left:auto; font:bold 10px/17px Arial; top:auto; background:#ffca59; color:#101924; padding:0 5px; border-radius:10px }
+        @media (min-width:64rem) {
+          .ss-nav { position:fixed; inset:0 auto 0 0; z-index:40; width:260px; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column }
+          .ss-nav header { min-height:88px; padding-left:12px }
+          .ss-nav .ss-toggle { display:flex }
+          .ss-nav .ss-menu,.ss-brand small { display:none }
+          .ss-nav nav,.ss-nav nav[data-open=false] { display:flex; flex:1; flex-direction:column; padding:0 0 16px }
+          .ss-nav nav a { padding:0 14px; gap:14px; font-size:14px }
+          .ss-nav nav a:last-child { margin-top:auto }
+          .ss-nav nav a[data-break] { margin-top:19px }
+          .ss-nav nav a[data-break]::after { content:''; position:absolute; height:1px; top:-12px; left:12px; right:12px; background:#ffffff1f }
+          .ss-compact { width:84px; padding:0 18px }
+          .ss-compact header { flex-direction:column; padding:14px 0 10px; min-height:116px }
+          .ss-compact nav a { justify-content:center; padding:0 }
+          .ss-compact span { display:none }
+          .ss-compact sup { position:absolute; right:-4px; top:0 }
+        }
+        @media (max-width:380px) { .ss-nav nav a { font-size:12px; gap:6px; padding:0 6px } }
+        @media (prefers-reduced-motion:no-preference) {
+          .ss-nav { transition:width .3s ease }
+          .ss-nav nav a,.ss-nav button { transition:background .18s,color .18s }
+          .ss-nav svg { transition:transform .2s }
+          .ss-nav a:hover svg { transform:translateY(-1px) }
+          .ss-nav a[aria-current]::before { animation:ss-select .24s ease-out }
+          @keyframes ss-select { from { transform:translateY(-50%) scaleY(.15) } }
+        }
+        @media print { .ss-nav { display:none } }
+      `}</style>
+      <header>
+        <Link href="/os" className="ss-brand" aria-label="Smart Steel OS home" onClick={() => setMobileNavOpen(false)}>
+          <svg width="25" height="32" viewBox="0 0 62 80" aria-hidden="true">
+            <path fill="white" d="M0 0H34L0 38Z M62 80H28L62 42Z" />
+            <path fill="white" d="M0 51 46 0H62V29L16 80H0Z" />
+          </svg>
+          <span>Smart Steel <em>OS</em><small>{activeSection.label}</small></span>
+        </Link>
+        <button type="button" className="ss-toggle" onClick={toggleSidebar} aria-expanded={!sidebarCollapsed} aria-label={sidebarCollapsed ? "Expand OS navigation" : "Collapse OS navigation"} title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}>
+          <Toggle size={18} />
+        </button>
+        <button type="button" className="ss-menu" onClick={() => setMobileNavOpen(!mobileNavOpen)} aria-expanded={mobileNavOpen} aria-controls="os-mobile-navigation">{mobileNavOpen ? "Close" : "OS menu"}</button>
+      </header>
+      <nav id="os-mobile-navigation" data-open={mobileNavOpen} aria-label="Smart Steel OS">
+        {OS_SECTIONS.map(({key, href, label}) => {
+          const Icon = SECTION_ICONS[key] || LayoutDashboard
+          const current = pathname === href || (href !== "/os" && pathname?.startsWith(href + "/"))
+          const badge = key === "partners" && newPartnerOpportunityCount > 0
+          const name = badge ? `${label} · ${newPartnerOpportunityCount} new partner opportunities` : label
+          return (
+            <Link key={key} href={href} aria-label={name} aria-current={current ? "page" : undefined}
+              data-break={key === "atlas" || key === "manufacturing" ? "" : undefined}
+              title={sidebarCollapsed ? name : undefined} onClick={() => setMobileNavOpen(false)}>
+              {key === "atlas" ? (
+                <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+                  <path fill="currentColor" d="M1 18 6.3 4.4C7.5 1 12.5 1 13.7 4.4L19 18H14L10 5.2 6 18Z" />
+                </svg>
+              ) : <Icon size={19} strokeWidth={1.8} aria-hidden="true" />}
+              <span>{label}</span>
+              {badge && <sup>{newPartnerOpportunityCount > 99 ? "99+" : newPartnerOpportunityCount}</sup>}
+            </Link>
+          )
+        })}
+      </nav>
+    </aside>
+  )
+}
+
 function OsLoader() {
   return (
     <>
@@ -161,105 +249,7 @@ export default function OsShellLayout({ children }) {
           ? "lg:grid-cols-[84px_minmax(0,1fr)]"
           : "lg:grid-cols-[260px_minmax(0,1fr)]"
       }`}>
-        <aside className={`os-shell-sidebar w-full min-w-0 max-w-full overflow-hidden border-b border-white/10 bg-[linear-gradient(180deg,_#0f172a,_#111827)] text-white lg:fixed lg:inset-y-0 lg:left-0 lg:z-40 lg:h-dvh lg:overflow-y-auto lg:border-b-0 lg:border-r print:hidden ${
-          sidebarCollapsed ? "lg:w-[84px]" : "lg:w-[260px]"
-        }`}>
-          <div className={`flex items-center justify-between gap-4 px-4 py-3 ${sidebarCollapsed ? "lg:flex-col lg:px-3 lg:py-5" : "lg:block lg:p-6"}`}>
-            <Link href="/os" className={sidebarCollapsed ? "block lg:text-center" : "block"} onClick={() => setMobileNavOpen(false)}>
-              <p className="text-xs font-semibold uppercase tracking-[0.28em] text-sky-200">
-                <span className={sidebarCollapsed ? "lg:hidden" : ""}>Smart Steel OS</span>
-                <span className={sidebarCollapsed ? "hidden lg:inline" : "hidden"}>SS</span>
-              </p>
-              <h1 className={`mt-1.5 hidden text-xl font-bold tracking-tight lg:text-2xl ${sidebarCollapsed ? "" : "lg:block"}`}>Operating System</h1>
-              <p className="mt-1 text-sm font-semibold text-white lg:hidden">{activeSection.label}</p>
-              <p className={`mt-1.5 hidden text-sm leading-6 text-slate-300 ${sidebarCollapsed ? "" : "lg:block"}`}>
-                Dashboard-first operating surface for CRM, product systems, partners, and manufacturing.
-              </p>
-            </Link>
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              className={`hidden border border-white/15 bg-white/10 text-slate-200 transition hover:bg-white/15 hover:text-white lg:inline-flex ${
-                sidebarCollapsed
-                  ? "h-10 w-10 items-center justify-center rounded-xl"
-                  : "mt-5 items-center gap-2 rounded-full px-3 py-2 text-xs font-semibold"
-              }`}
-              aria-label={sidebarCollapsed ? "Expand OS navigation" : "Collapse OS navigation"}
-              title={sidebarCollapsed ? "Expand navigation" : "Collapse navigation"}
-            >
-              {sidebarCollapsed ? <PanelLeftOpen size={17} /> : <><PanelLeftClose size={16} /> Collapse menu</>}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((current) => !current)}
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-2 text-xs font-semibold text-white transition hover:bg-white/15 lg:hidden"
-              aria-expanded={mobileNavOpen}
-              aria-controls="os-mobile-navigation"
-            >
-              {mobileNavOpen ? "Close" : "OS menu"}
-            </button>
-          </div>
-
-          <nav id="os-mobile-navigation" className={`${mobileNavOpen ? "grid" : "hidden"} min-w-0 max-w-full grid-cols-2 gap-2 px-3 pb-3 lg:block lg:space-y-1 lg:overflow-visible lg:px-4 lg:pb-6`}>
-            {OS_SECTIONS.map((section) => {
-              const isActive =
-                pathname === section.href || (section.href !== "/os" && pathname?.startsWith(`${section.href}/`))
-              const SectionIcon = SECTION_ICONS[section.key] || LayoutDashboard
-              const showPartnerCue = section.key === "partners" && newPartnerOpportunityCount > 0
-
-              return (
-                <Link
-                  key={section.key}
-                  href={section.href}
-                  onClick={() => setMobileNavOpen(false)}
-                  title={sidebarCollapsed ? `${section.label}${showPartnerCue ? ` · ${newPartnerOpportunityCount} new` : ""}` : undefined}
-                  className={`relative min-w-0 rounded-xl px-3 py-2.5 transition lg:block lg:rounded-2xl lg:py-3 ${
-                    sidebarCollapsed ? "lg:px-3" : "lg:px-4"
-                  } ${
-                    isActive
-                      ? "bg-white text-slate-950 shadow-sm"
-                      : "bg-white/5 text-slate-200 hover:bg-white/10"
-                  }`}
-                >
-                  <div className={`flex items-center gap-3 ${sidebarCollapsed ? "lg:justify-center" : "justify-between"}`}>
-                    <div className="flex min-w-0 items-center gap-3">
-                      {section.key === "atlas" ? (
-                        <span
-                          className={`grid h-7 w-7 shrink-0 place-items-center overflow-hidden rounded-[0.45rem] border ${
-                            isActive
-                              ? "border-[#c1d9e5] bg-[#c1d9e5]"
-                              : "border-white/20 bg-white"
-                          }`}
-                          aria-hidden="true"
-                        >
-                          <Image
-                            src="/atlas/atlas-mark-dark.png"
-                            alt=""
-                            width={24}
-                            height={25}
-                            className="h-5 w-5 object-contain"
-                          />
-                        </span>
-                      ) : (
-                        <SectionIcon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      )}
-                      <p className={`text-sm font-semibold whitespace-nowrap ${sidebarCollapsed ? "lg:hidden" : ""}`}>{section.label}</p>
-                    </div>
-                  </div>
-                  {showPartnerCue ? (
-                    <span className={`absolute right-2 top-2 inline-flex min-w-5 items-center justify-center rounded-full bg-amber-400 px-1.5 py-0.5 text-[10px] font-black leading-4 text-slate-950 shadow-sm ring-2 ${isActive ? "ring-white" : "ring-slate-900"}`}>
-                      {newPartnerOpportunityCount > 99 ? "99+" : newPartnerOpportunityCount}
-                      <span className="sr-only"> new partner opportunities</span>
-                    </span>
-                  ) : null}
-                  <p className={`mt-1 hidden text-xs leading-5 ${sidebarCollapsed ? "" : "lg:block"} ${isActive ? "text-slate-600" : "text-slate-400"}`}>
-                    {section.description}
-                  </p>
-                </Link>
-              )
-            })}
-          </nav>
-        </aside>
+        <OsNavigation {...{ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, activeSection, pathname, newPartnerOpportunityCount }} />
 
         <main className={`os-shell-main w-full min-w-0 max-w-full ${shellOverflow} bg-slate-50 lg:col-start-2 print:overflow-visible print:bg-white`}>
           <div className={`os-shell-header px-4 sm:px-6 print:hidden ${compactHeader ? "relative z-20 pb-2.5 pt-[1.625rem] sm:pt-[2.125rem]" : "border-b border-slate-200 bg-white py-2.5 shadow-sm sm:py-4"}`}>
