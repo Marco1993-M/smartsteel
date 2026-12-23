@@ -1,7 +1,7 @@
 "use client"
 
 import { updateSentEstimate } from "lib/sentEstimateEdit.mjs"
-import { missingLeadFields, saveLeadFields, storeCrmData } from "../../lib/crmPersistence.mjs"
+import { loadQuoteHistory, missingLeadFields, saveLeadFields, storeCrmData } from "../../lib/crmPersistence.mjs"
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { createPortal } from "react-dom"
@@ -695,6 +695,8 @@ export default function CrmWorkspace({ mode = "legacy" }) {
   const [fallbackFieldValues, setFallbackFieldValues] = useState({})
   const [leadEstimates, setLeadEstimates] = useState({})
   const [leadInvoices, setLeadInvoices] = useState({})
+  const estimateOpenRequest = useRef(0)
+  const [estimateRefreshVersion, setEstimateRefreshVersion] = useState(0)
   const [initialEstimate, setInitialEstimate] = useState(null)
   const [estimatingLead, setEstimatingLead] = useState(null)
   const [invoicingLead, setInvoicingLead] = useState(null)
@@ -772,7 +774,7 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       const fallbackInvoices = readStoredInvoices()
       setNextActionFallbacks(fallbackActions)
       setFallbackFieldValues(fallbackFields)
-      setLeadEstimates(fallbackEstimates)
+      setLeadEstimates(current => ({ ...fallbackEstimates, ...current }))
       setLeadInvoices(fallbackInvoices)
       setLeads(
         (data || []).map((lead) =>
@@ -1232,29 +1234,33 @@ export default function CrmWorkspace({ mode = "legacy" }) {
   }
 
   const handleOpenEstimate = async (lead, estimate = null) => {
-    setInitialEstimate(estimate?.id ? estimate : null)
-    if (!lead?.id || lead.builder_submission_id || lead.design_reference) {
-      setEstimatingLead(lead)
-      return
+    if (!lead?.id) return
+    const request = ++estimateOpenRequest.current
+    try {
+      const [history, builder] = await Promise.all([
+        loadQuoteHistory(supabase, lead.id, estimate, leadEstimates[lead.id]),
+        lead.builder_submission_id || lead.design_reference || lead.builder_configuration
+          ? null
+          : supabase.from("warehouse_builder_submissions")
+              .select("id, configuration, summary")
+              .eq("lead_id", lead.id)
+              .order("created_at", { ascending: false })
+              .limit(1).maybeSingle(),
+      ])
+      if (request !== estimateOpenRequest.current) return
+      if (builder?.error) console.warn("Could not load builder reference:", builder.error)
+      const submission = builder?.data
+      setLeadEstimates(current => ({ ...current, [lead.id]: history.estimates }))
+      setInitialEstimate(history.selected)
+      setEstimatingLead(submission ? {
+        ...lead,
+        builder_submission_id: submission.id,
+        design_reference: submission.configuration?.designReference || submission.summary?.designReference || "",
+        builder_configuration: submission.configuration || {},
+      } : lead)
+    } catch (error) {
+      if (request === estimateOpenRequest.current) alert(error.message)
     }
-
-    const { data, error } = await supabase
-      .from("warehouse_builder_submissions")
-      .select("id, configuration, summary")
-      .eq("lead_id", lead.id)
-      .order("created_at", { ascending: false })
-      .limit(1)
-      .maybeSingle()
-
-    if (error) console.warn("Could not load the builder reference for this estimate:", error)
-    const configuration = data?.configuration || {}
-    const summary = data?.summary || {}
-    setEstimatingLead({
-      ...lead,
-      builder_submission_id: data?.id || "",
-      design_reference: configuration.designReference || summary.designReference || "",
-      builder_configuration: configuration,
-    })
   }
 
   const handleOpenInvoice = (lead) => {
@@ -3032,7 +3038,8 @@ export default function CrmWorkspace({ mode = "legacy" }) {
       {editingLead && (
         <LeadEditorDrawer
           lead={editingLead}
-          onClose={() => setEditingLead(null)}
+          estimateRefreshVersion={estimateRefreshVersion}
+          onClose={() => { estimateOpenRequest.current++; setEditingLead(null) }}
           onSave={(lead) => handleSaveLead(lead)}
           onDelete={handleDeleteLead}
           onCreateEstimate={handleOpenEstimate}
@@ -3053,14 +3060,20 @@ export default function CrmWorkspace({ mode = "legacy" }) {
 
       {estimatingLead && (
         <EstimateDrawer
+          key={initialEstimate?.id || estimatingLead.id}
           initialEstimate={initialEstimate}
           lead={estimatingLead}
           estimates={leadEstimates[estimatingLead.id] || []}
           onClose={() => setEstimatingLead(null)}
           onEstimateDeleted={id => {
+            setEstimateRefreshVersion(v => v + 1)
             setStoredEstimatesForLead(estimatingLead.id, (leadEstimates[estimatingLead.id] || []).filter(estimate => estimate.id !== id))
           }}
-          onSaveEstimate={handleSaveEstimate}
+          onSaveEstimate={async draft => {
+            const saved = await handleSaveEstimate(draft)
+            if (saved) setEstimateRefreshVersion(v => v + 1)
+            return saved
+          }}
         />
       )}
 
