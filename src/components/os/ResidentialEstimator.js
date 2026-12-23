@@ -42,14 +42,17 @@ function NumberBox({ title, value, change, placeholder = "—" }) {
   )
 }
 
-export default function ResidentialEstimator({ initial, persist }) {
+export default function ResidentialEstimator({ initial, persist, workspace }) {
   const [saving, setSaving] = useState(false)
   const [history, setHistory] = useState(initial.history)
   const library = useMemo(() => buildLibrary(history || []), [history])
   const [rateId, setRateId] = useState(null)
   const [projects, setProjects] = useState(initial.projects)
-  const [project, setProject] = useState(() => (projects?.[0] ? openDraft(projects[0]) : newEstimate(library)))
+  const blank = () => ({ ...newEstimate(library), ...workspace?.defaults })
+  const [project, setProject] = useState(() => workspace?.startingCopy ? openDraft(workspace.startingCopy) : (projects?.[0] ? openDraft(projects[0]) : blank()))
   const [dirty, setDirty] = useState(false)
+  const onState = workspace?.onState
+  useEffect(() => { onState?.(dirty, saving) }, [onState, dirty, saving])
   const [message, setMessage] = useState("")
   const [pricing, setPricing] = useState(false)
   const [folded, setFolded] = useState([])
@@ -93,7 +96,7 @@ export default function ResidentialEstimator({ initial, persist }) {
     if (dirty && !window.confirm("Discard your unsaved changes?")) return
     setFolded([])
     setRemoved(null)
-    setProject(id ? openDraft(projects?.find((p) => p.id === id)) : newEstimate(library))
+    setProject(id ? openDraft(projects?.find((p) => p.id === id)) : blank())
     setMessage("")
     setDirty(false)
   }
@@ -109,7 +112,7 @@ export default function ResidentialEstimator({ initial, persist }) {
       setProjects((previous) => [saved, ...previous.filter((p) => p.id !== saved.id)])
       setProject(saved)
       setDirty(false)
-      setMessage("Saved to Supabase")
+      setMessage(workspace ? "Revision saved" : "Saved to Supabase")
     } catch (error) {
       setMessage("Not saved. " + error.message)
     } finally {
@@ -182,8 +185,8 @@ export default function ResidentialEstimator({ initial, persist }) {
 
   const [headerTarget, setHeaderTarget] = useState(null)
   useEffect(() => {
-    setHeaderTarget(document.getElementById("os-lsf-header-tools"))
-  }, [])
+    if (!workspace) setHeaderTarget(document.getElementById("os-lsf-header-tools"))
+  }, [workspace])
   const actions = (
     <div
       inert={saving}
@@ -235,6 +238,7 @@ export default function ResidentialEstimator({ initial, persist }) {
         />
       )}
       {headerTarget ? createPortal(actions, headerTarget) : actions}
+      {workspace?.media?.(project, update)}
       <details className={card + " group"} open>
         <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-semibold">
           Client discovery{" "}
@@ -245,7 +249,7 @@ export default function ResidentialEstimator({ initial, persist }) {
         </summary>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
           <label className={label + " col-span-2"}>
-            <span>Project name</span>
+            <span>{workspace ? "Estimate name" : "Project name"}</span>
             <input
               className={input}
               placeholder="Client or site"
@@ -305,7 +309,7 @@ export default function ResidentialEstimator({ initial, persist }) {
                 : dirty
                   ? "Unsaved changes"
                   : project.id
-                    ? "Cloud draft"
+                    ? workspace ? "Saved draft" : "Cloud draft"
                     : "New draft")}
             {!result.valid ? (
               <span className="ml-2 text-amber-200">Check settings</span>

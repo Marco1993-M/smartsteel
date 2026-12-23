@@ -207,10 +207,11 @@ export default function OsShellLayout({ children }) {
   const isPartnersSection = activeSection.key === "partners"
   const isRolodexSection = activeSection.key === "rolodex"
   const isManufacturingSection = activeSection.key === "manufacturing"
-  const isResidential = pathname === "/os/lsf/pricing"
+  const isConcept = pathname === "/os/lsf/concept"
+  const isResidential = isConcept || pathname === "/os/lsf/pricing"
   const isDashboard = pathname === "/os"
   // Clip horizontal overflow without creating a scroll container for the sticky memo toolbar.
-  const shellOverflow = ["/os/memos", "/os/lsf/pricing"].includes(pathname) ? "overflow-x-clip" : "overflow-x-hidden"
+  const shellOverflow = ["/os/memos", "/os/lsf/pricing", "/os/lsf/concept"].includes(pathname) ? "overflow-x-clip" : "overflow-x-hidden"
   const compactHeader = isResidential || isDashboard || isCrmSection || isAnalyticsHome || isMemosSection || isAtlasSection || isPartnersSection || isRolodexSection || isManufacturingSection
   const compactTitles = { analytics: "Analytics", memos: "Memos", partners: "Partners", rolodex: "Rolodex", manufacturing: "Manufacturing", dashboard: "Dashboard" }
 
@@ -261,12 +262,9 @@ export default function OsShellLayout({ children }) {
               <div className="min-w-0">
                 {!compactHeader ? <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{activeSection.label}</p> : null}
                 {isResidential ? (
-                  <h1 className="flex items-center gap-3 text-lg font-bold tracking-tight sm:text-2xl">
-                    <span className="flex items-center gap-2">
-                      <span aria-hidden="true" className="h-6 w-1.5 rounded-full bg-[#ff5b36]" />
-                      Pequeño
-                    </span>
-                    <span className="border-l border-slate-300 pl-3 text-sm font-medium tracking-normal text-slate-600">Residential quote</span>
+                  <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-2xl">
+                    <span aria-hidden="true" className="h-6 w-1.5 rounded-full bg-[#ff5b36]" />
+                    Pequeño
                   </h1>
                 ) : isAtlasSection ? (
                   <h2>
