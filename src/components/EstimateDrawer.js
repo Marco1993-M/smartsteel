@@ -706,7 +706,7 @@ export default function EstimateDrawer({
   const [deletingEstimateId, setDeletingEstimateId] = useState(null)
   const [prefersSameTabPreview, setPrefersSameTabPreview] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
-  const [revisionMode, setRevisionMode] = useState("new")
+  const [revisionMode, setRevisionMode] = useState(loadedEstimate ? "choose" : "new")
   const previousProductTypeRef = useRef(buildInitialState(lead, latestEstimate).productType)
   const previousPricingSpecificationRef = useRef(estimatePricingSpecificationKey(formState))
   const isSolarEstimate = isSolarEstimateProduct(formState.productType)
@@ -802,7 +802,7 @@ export default function EstimateDrawer({
       && ["draft", "prepared"].includes(loadedEstimate.status) && !loadedEstimate.won_superseded_by
     if (loadedEstimate) initialEditRef.current = null
     const editSent = initialEstimate?.editSentInPlace && loadedEstimate?.id === initialEstimateId && canEditSentEstimate(loadedEstimate)
-    setRevisionMode(editRequestedDraft || editSent ? "update" : "new")
+    setRevisionMode(editRequestedDraft || editSent ? "update" : loadedEstimate ? "choose" : "new")
   }, [lead, loadedEstimate, initialEstimate?.editSentInPlace, initialEstimateId])
 
   useEffect(() => {
@@ -926,7 +926,7 @@ export default function EstimateDrawer({
     setRevisionMode("alternative")
     setHasUnsavedChanges(true)
 
-    if (isAtlasWarehouseEstimateProduct(formState.productType)) {
+    if (!hasUnsavedChanges && isAtlasWarehouseEstimateProduct(formState.productType)) {
       // A separate warehouse quote starts at the catalogue price for its scope.
       setFormState(current => ({ ...current, quantity: 1, discountPercent: 0 }))
       setEditableLineItems(preview.lineItems.map(item =>
@@ -1156,15 +1156,15 @@ export default function EstimateDrawer({
     }
   }
 
-  const handlePrimarySave = () =>
-    revisionMode === "update"
-      ? handleUpdateLoadedEstimate(false)
-      : handleSave()
-
-  const handlePrimarySaveAndOpen = () =>
-    revisionMode === "update"
-      ? handleUpdateLoadedEstimate(true)
-      : handleSaveAndOpen()
+  const needsChoice = loadedEstimate && revisionMode === "choose"
+  const saveQuote = (openPdf) => {
+    if (needsChoice || isSaving) return
+    if (revisionMode === "update") return handleUpdateLoadedEstimate(openPdf)
+    if (loadedEstimate && revisionMode === "new" && !window.confirm(
+      `Save V${nextVersion} as a revision of “${loadedEstimate.title}”? Sending this revision can supersede earlier versions. For a different building, cancel and choose “Create an additional quote”.`
+    )) return
+    return openPdf ? handleSaveAndOpen() : handleSave()
+  }
 
   return (
     <Transition.Root show={!!lead} as={Fragment}>
@@ -1236,13 +1236,18 @@ export default function EstimateDrawer({
                     ) : null}
                     {canUpdateLoadedEstimate ? (
                       <div className="flex flex-wrap gap-2">
-                        <button type="button" aria-pressed={revisionMode === "new"} onClick={() => { setRevisionMode("new"); setHasUnsavedChanges(true) }} className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold ${revisionMode === "new" ? "border-[#0043f3] bg-blue-50 text-[#0043f3]" : "border-slate-200 text-slate-600"}`}>Revise this quote</button>
+                        <button type="button" aria-pressed={revisionMode === "new"} onClick={() => setRevisionMode("new")} className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold ${revisionMode === "new" ? "border-[#0043f3] bg-blue-50 text-[#0043f3]" : "border-slate-200 text-slate-600"}`}>Revise this quote</button>
                         <button type="button" aria-pressed={revisionMode === "alternative"} onClick={startAdditionalQuote} className={`min-h-9 rounded-xl border px-3 py-2 text-xs font-semibold ${revisionMode === "alternative" ? "border-[#0043f3] bg-blue-50 text-[#0043f3]" : "border-slate-200 text-slate-600"}`}>Create an additional quote</button>
                         {canEditLoaded && <button type="button" aria-pressed={revisionMode === "update"} onClick={() => setRevisionMode("update")} className={`min-h-9 rounded-xl px-3 py-2 text-xs font-semibold ${revisionMode === "update" ? "bg-slate-100 text-slate-950" : "text-slate-500"}`}>{editingSent ? "Edit existing quote" : "Edit draft"} V{loadedEstimate.version_no}</button>}
                       </div>
                     ) : null}
                   </div>
-              {loadedEstimate && <p role="status" className="mt-2 text-xs leading-5 text-slate-600">{revisionMode === "alternative" ? (isAtlasWarehouseEstimateProduct(formState.productType) ? "Additional quote starts with standard pricing for one warehouse. Add any services or discounts for this quote separately." : "Additional work: starts a separate quote using the loaded scope as a starting point. Give it a distinct title. Both quotes can be accepted independently.") : revisionMode === "update" ? editingSent ? `Editing sent quote V${loadedEstimate.version_no} in place. Saving changes the shared quote without sending another email.` : `Editing unsent draft V${loadedEstimate.version_no}. This updates the draft without creating a revision.` : `Revising V${loadedEstimate.version_no}: saves a new version of this quote. The previous version stays in history. An accepted order changes only when you confirm the new won version in Commercial.`}</p>}
+              <p role="status" className="mt-2 text-xs leading-5 text-slate-600">
+                {needsChoice ? "Different building? Create an additional quote. Choose a revision only for changes to the same quote."
+                  : revisionMode === "alternative" ? "This quote can be accepted independently. Check the title, quantities, services and prices before saving."
+                  : revisionMode === "update" ? `Updating V${loadedEstimate.version_no} in place.${editingSent ? " The shared quote will change without another email." : ""}`
+                  : `Revising “${loadedEstimate.title}”. Sending this revision can supersede earlier versions.`}
+              </p>
                     </section>
                   ) : null}
                   <div>
@@ -2162,10 +2167,19 @@ export default function EstimateDrawer({
 
               <div className="sticky bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-3 backdrop-blur sm:px-6 sm:py-4">
                 {saveError ? <p role="alert" className="mx-auto mb-3 max-w-5xl rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{saveError}</p> : null}
-                <div className="mx-auto flex max-w-5xl flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="hidden text-xs text-slate-500 sm:block">
+                <div className="mx-auto flex max-w-5xl flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+                {loadedEstimate ? (
+                  <select aria-label="How to save this quote" value={revisionMode} disabled={isSaving}
+                    onChange={event => event.target.value === "alternative" ? startAdditionalQuote() : setRevisionMode(event.target.value)}
+                    className={`min-h-10 max-w-full rounded-xl border px-3 text-sm font-semibold ${needsChoice ? "border-amber-400 bg-amber-50 text-amber-950" : "border-slate-300 bg-white text-slate-800"}`}>
+                    <option value="choose" disabled>Choose how to save…</option>
+                    <option value="alternative">Separate quote · V{nextVersion}</option>
+                    <option value="new">Revision of V{loadedEstimate.version_no} → V{nextVersion}</option>
+                    {canEditLoaded && <option value="update">Update V{loadedEstimate.version_no} in place</option>}
+                  </select>
+                ) : <div className="hidden text-xs text-slate-500 sm:block">
                   {hasUnsavedChanges ? "Unsaved changes" : revisionMode === "update" ? `Updating version ${loadedEstimate?.version_no}` : `Saving as version ${nextVersion}`}
-                </div>
+                </div>}
                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
                 <button
                   type="button"
@@ -2176,8 +2190,8 @@ export default function EstimateDrawer({
                 </button>
                 <button
                   type="button"
-                  onClick={handlePrimarySaveAndOpen}
-                  disabled={isSaving || Boolean(deletingEstimateId) || solarPricingPending}
+                  onClick={() => saveQuote(true)}
+                  disabled={Boolean(needsChoice) || isSaving || Boolean(deletingEstimateId) || solarPricingPending}
                   className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Printer size={16} />
@@ -2185,12 +2199,12 @@ export default function EstimateDrawer({
                 </button>
                 <button
                   type="button"
-                  onClick={handlePrimarySave}
-                  disabled={isSaving || Boolean(deletingEstimateId) || solarPricingPending}
+                  onClick={() => saveQuote(false)}
+                  disabled={Boolean(needsChoice) || isSaving || Boolean(deletingEstimateId) || solarPricingPending}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   <Save size={16} />
-                  {isSaving ? "Saving..." : revisionMode === "update" ? `Update V${loadedEstimate?.version_no}` : revisionMode === "alternative" ? `Save additional quote V${nextVersion}` : loadedEstimate ? `Save revision V${nextVersion}` : `Save quote V${nextVersion}`}
+                  {isSaving ? "Saving..." : needsChoice ? "Save quote" : revisionMode === "update" ? `Update V${loadedEstimate?.version_no}` : revisionMode === "alternative" ? `Save additional quote V${nextVersion}` : loadedEstimate ? `Save revision V${nextVersion}` : `Save quote V${nextVersion}`}
                 </button>
                 </div>
                 </div>
