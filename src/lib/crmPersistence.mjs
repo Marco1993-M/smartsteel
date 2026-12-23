@@ -43,3 +43,14 @@ export function storeCrmData(key, value, snapshots = []) {
     return false
   }
 }
+
+// Browser snapshots can be incomplete. Only local-only drafts supplement live history.
+export async function loadQuoteHistory(client, leadId, requested, cached = []) {
+  const { data, error } = await client.from("estimates").select("*")
+    .eq("lead_id", leadId).order("version_no", { ascending: false })
+  if (error || !Array.isArray(data)) throw new Error("Could not load the full quote history. Please reconnect and try again.")
+  const estimates = [...data, ...cached.filter(row => String(row.id).startsWith("local-"))]
+  const selected = requested?.id ? estimates.find(row => row.id === requested.id) : null
+  if (requested?.id && !selected) throw new Error("That quote is no longer available. Refresh the lead and select it again.")
+  return { estimates, selected: selected && requested.editSentInPlace ? { ...selected, editSentInPlace: true } : selected }
+}
