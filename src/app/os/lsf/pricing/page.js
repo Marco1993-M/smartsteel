@@ -1,10 +1,17 @@
 "use client"
 
+import { usePathname } from "next/navigation"
 import { useState, useEffect } from "react"
 import { supabase } from "../../../../lib/supabase"
 import { getOsAuthHeaders } from "../../../../lib/osClientAuth"
 import { localImport } from "../../../../lib/residentialStorage.mjs"
-import ResidentialEstimator from "../../../../components/os/ResidentialEstimator"
+import PequenoWorkspace from "../../../../components/os/PequenoWorkspace"
+import { pequenoCloud } from "../../../../lib/pequenoCloud"
+
+function Projects({ owner, cloud, concept }) {
+  const [storage] = useState(() => pequenoCloud(owner, cloud, (body) => request(owner, body)))
+  return <PequenoWorkspace storage={storage} concept={concept} />
+}
 
 async function request(owner, body, signal) {
   const headers = await getOsAuthHeaders({ "x-residential-owner": owner, "Content-Type": "application/json" })
@@ -25,7 +32,7 @@ async function request(owner, body, signal) {
   return data
 }
 
-function CloudEstimator({ owner }) {
+function CloudEstimator({ owner, concept }) {
   const [cloud, setCloud] = useState(null)
   const [error, setError] = useState("")
   const [attempt, setAttempt] = useState(0)
@@ -102,12 +109,13 @@ function CloudEstimator({ owner }) {
           {cloud.warning}
         </p>
       )}
-      <ResidentialEstimator initial={cloud} persist={(body) => request(owner, body)} />
+      <Projects owner={owner} cloud={cloud} concept={concept} />
     </>
   )
 }
 
 export default function LsfPricingPage() {
+  const concept = usePathname() === "/os/lsf/concept"
   const [owner, setOwner] = useState(null)
   useEffect(() => {
     const {
@@ -115,5 +123,5 @@ export default function LsfPricingPage() {
     } = supabase.auth.onAuthStateChange((_, session) => setOwner(session?.user.id))
     return () => subscription.unsubscribe()
   }, [])
-  return owner ? <CloudEstimator key={owner} owner={owner} /> : null
+  return owner ? <CloudEstimator key={owner} owner={owner} concept={concept} /> : null
 }
