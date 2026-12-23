@@ -117,7 +117,7 @@ function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobil
                 </svg>
               ) : key === "lsf" ? (
                 <svg width="20" height="20" viewBox="0 0 180 180" aria-hidden="true">
-                  <path fill="white" fillRule="evenodd" d="M36 14 140 1 143 20 39 34Z M38 55H142V180H38Z M56 73V162H124V73Z" />
+                  <path fill="currentColor" fillRule="evenodd" d="M36 14 140 1 143 20 39 34Z M38 55H142V180H38Z M56 73V162H124V73Z" />
                 </svg>
               ) : <Icon size={19} strokeWidth={1.8} aria-hidden="true" />}
               <span>{label}</span>
