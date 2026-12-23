@@ -11,6 +11,7 @@ export function supersededRevisionIds(estimates, sentEstimate) {
 }
 
 export function quoteCreationContext(mode, loadedEstimate, createId) {
+  if (loadedEstimate && !['update', 'new', 'alternative'].includes(mode)) throw new Error('Choose how to save this quote.')
   if (mode === 'update') return { quoteFamilyId: quoteFamily(loadedEstimate), quotePurpose: loadedEstimate?.input_data?.quotePurpose || 'initial', revisionOfEstimateId: loadedEstimate?.input_data?.revisionOfEstimateId || null, copiedFromEstimateId: loadedEstimate?.input_data?.copiedFromEstimateId || null }
   if (mode === 'alternative') return { quoteFamilyId: createId(), quotePurpose: 'additional', copiedFromEstimateId: loadedEstimate?.id || null, revisionOfEstimateId: null }
   return { quoteFamilyId: quoteFamily(loadedEstimate), quotePurpose: loadedEstimate ? 'revision' : 'initial', revisionOfEstimateId: loadedEstimate?.id || null }
