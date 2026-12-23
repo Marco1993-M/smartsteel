@@ -697,17 +697,17 @@ export default function EstimateDrawer({
   const loadedEstimate = useMemo(() => {
     if (!loadedEstimateId) return latestEstimate || null
     return estimates.find((estimate) => estimate.id === loadedEstimateId)
-      || (initialEstimate?.id === loadedEstimateId ? initialEstimate : latestEstimate)
+      || (initialEstimate?.id === loadedEstimateId ? initialEstimate : null)
       || null
   }, [estimates, initialEstimate, latestEstimate, loadedEstimateId])
-  const [formState, setFormState] = useState(() => buildInitialState(lead, latestEstimate))
+  const [formState, setFormState] = useState(() => buildInitialState(lead, loadedEstimate))
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState("")
   const [deletingEstimateId, setDeletingEstimateId] = useState(null)
   const [prefersSameTabPreview, setPrefersSameTabPreview] = useState(false)
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false)
   const [revisionMode, setRevisionMode] = useState(loadedEstimate ? "choose" : "new")
-  const previousProductTypeRef = useRef(buildInitialState(lead, latestEstimate).productType)
+  const previousProductTypeRef = useRef(buildInitialState(lead, loadedEstimate).productType)
   const previousPricingSpecificationRef = useRef(estimatePricingSpecificationKey(formState))
   const isSolarEstimate = isSolarEstimateProduct(formState.productType)
   const isSolarCarportEstimate = formState.productType === "Solar carport"
@@ -767,14 +767,11 @@ export default function EstimateDrawer({
   const [editableLineItems, setEditableLineItems] = useState(() =>
     buildEditableLineItemsFromEstimate(
       preview.lineItems,
-      latestEstimate,
+      loadedEstimate,
       preview.pricing.markupMultiplier
     )
   )
 
-  useEffect(() => {
-    setLoadedEstimateId(initialEstimateId || latestEstimate?.id || null)
-  }, [lead?.id, latestEstimate?.id, initialEstimateId])
 
   useEffect(() => {
     const nextFormState = buildInitialState(lead, loadedEstimate)
@@ -800,7 +797,6 @@ export default function EstimateDrawer({
     setHasUnsavedChanges(false)
     const editRequestedDraft = initialEditRef.current && initialEditRef.current === loadedEstimate?.id
       && ["draft", "prepared"].includes(loadedEstimate.status) && !loadedEstimate.won_superseded_by
-    if (loadedEstimate) initialEditRef.current = null
     const editSent = initialEstimate?.editSentInPlace && loadedEstimate?.id === initialEstimateId && canEditSentEstimate(loadedEstimate)
     setRevisionMode(editRequestedDraft || editSent ? "update" : loadedEstimate ? "choose" : "new")
   }, [lead, loadedEstimate, initialEstimate?.editSentInPlace, initialEstimateId])
@@ -1009,6 +1005,7 @@ export default function EstimateDrawer({
   const loadEstimateVersion = (estimateId) => {
     if (estimateId === loadedEstimate?.id) return
     if (hasUnsavedChanges && !window.confirm("Load another estimate version and discard unsaved changes?")) return false
+    initialEditRef.current = null
     setLoadedEstimateId(estimateId)
   }
 
@@ -1033,7 +1030,7 @@ export default function EstimateDrawer({
         }
       }
       onEstimateDeleted(estimate.id)
-      if (deletingLoaded) setLoadedEstimateId(null)
+      if (deletingLoaded) setLoadedEstimateId(getLatestEstimate(estimates.filter(row => row.id !== estimate.id))?.id || null)
     } catch (error) {
       setSaveError(error.message || "The estimate could not be deleted.")
     } finally {
