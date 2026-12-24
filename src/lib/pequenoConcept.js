@@ -13,13 +13,8 @@ export function narrativePages(sections) {
   if (!sections.length) return []
   const ctx = document.createElement("canvas").getContext("2d")
   ctx.font = "20px Arial"
-  const pages = []
-  const leading = 32,
-    blockGap = 101,
-    available = 770
-  const maxLines = Math.floor((available - blockGap) / leading)
-  let page,
-    space = 0
+  const blocks = []
+  const available = 770
   for (const [i, { key, heading, value }] of sections.entries()) {
     const lines = []
     for (const paragraph of value.trim().split(/\r?\n/)) {
@@ -40,31 +35,54 @@ export function narrativePages(sections) {
       }
       lines.push(line)
     }
-    let continued = false
-    while (lines.length) {
-      if (space < blockGap + leading * Math.min(lines.length, maxLines)) {
-        page = { url: "text-" + pages.length, blocks: [], size: 20, leading, blockGap }
-        pages.push(page)
-        space = available
-      }
-      let n = Math.floor((space - blockGap) / leading)
-      if (lines.length === n + 1) n--
-      const part = lines.splice(0, n)
-      page.blocks.push({ key, heading: heading + (continued ? " (continued)" : ""), number: i + 1, lines: part })
-      continued = true
-      space -= blockGap + part.length * leading
-    }
+    blocks.push({ key, heading, number: i + 1, lines })
   }
-  // Keep the design response together when it fits on the following page.
-  if (pages.length === 2) {
-    const [first, second] = pages
-    const boundary = first.blocks.findIndex((b) => b.key === "designDirection")
-    if (boundary > 0) {
-      const response = [...first.blocks.slice(boundary), ...second.blocks]
-      if (response.reduce((sum, b) => sum + blockGap + b.lines.length * leading, 0) <= available) {
-        first.blocks = first.blocks.slice(0, boundary)
-        second.blocks = response
+  const pages = []
+  // Keep type size fixed. Reduce spacing only if it keeps complete sections together.
+  function fit(group) {
+    const lines = group.reduce((total, b) => total + b.lines.length, 0)
+    for (let step = 0; step <= 4; step++) {
+      const leading = 32 - step,
+        blockGap = 101 - 3 * step
+      if (lines * leading + group.length * blockGap <= available) return { leading, blockGap }
+    }
+    return null
+  }
+  function add(group) {
+    pages.push({ url: "text-" + pages.length, blocks: group, size: 20, ...fit(group) })
+  }
+  function paginate(group) {
+    let pending = []
+    for (const block of group) {
+      if (pending.length && !fit([...pending, block])) {
+        add(pending)
+        pending = []
       }
+      let rest = block
+      while (!fit([rest])) {
+        const n = Math.min(21, rest.lines.length - 2)
+        add([{ ...rest, lines: rest.lines.slice(0, n) }])
+        rest = { ...block, heading: block.heading + " (continued)", lines: rest.lines.slice(n) }
+      }
+      pending.push(rest)
+    }
+    if (pending.length) add(pending)
+  }
+  const start = blocks.findIndex((b) => ["designDirection", "spatial", "materials"].includes(b.key))
+  if (start > 0 && !fit(blocks) && fit(blocks.slice(0, start)) && fit(blocks.slice(start))) {
+    add(blocks.slice(0, start))
+    add(blocks.slice(start))
+  } else paginate(blocks)
+  // Balance a short final page without separating a heading from its text.
+  for (let i = pages.length - 1; i > 0; i--) {
+    const prev = pages[i - 1],
+      last = pages[i]
+    if (last.blocks.length !== 1 || prev.blocks.length < 3) continue
+    const together = [prev.blocks.at(-1), ...last.blocks]
+    if (fit(together)) {
+      prev.blocks.pop()
+      Object.assign(prev, fit(prev.blocks))
+      Object.assign(last, { blocks: together }, fit(together))
     }
   }
   return pages

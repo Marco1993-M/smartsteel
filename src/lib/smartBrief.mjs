@@ -14,6 +14,15 @@ export const choices = {
     "Bushveld retreat",
     "Pavilion style",
   ],
+  configuration: [
+    "Linear",
+    "L-shaped",
+    "U-shaped",
+    "H-shaped",
+    "Courtyard",
+    "Linked pavilions",
+    "Clustered volumes",
+  ],
   extras: [
     "Artist’s atelier",
     "Workshop",
@@ -150,6 +159,18 @@ export function composeBrief(project) {
           "Fibre cement": "fibre cement cladding",
         })[x] || x.toLowerCase(),
     )
+  const courtyard = has("qualities", "Courtyard") || s.configuration === "Courtyard"
+  const linked = s.configuration === "Linked pavilions"
+  const layout = {
+    Linear: "A linear plan arranges the rooms along a single axis.",
+    "L-shaped": "Two wings meet at right angles, framing an outdoor space between them.",
+    "U-shaped": "Three sides of the house enclose a sheltered outdoor space.",
+    "H-shaped": "A central link connects two parallel wings and defines an outdoor space on either side.",
+    Courtyard: "The rooms are arranged around a courtyard that brings light into the centre of the plan.",
+    "Linked pavilions":
+      "A connecting passage separates the private rooms from the shared living spaces while linking the two pavilions.",
+    "Clustered volumes": "A cluster of smaller volumes gives each part of the home its own identity.",
+  }[s.configuration]
   const sites = s.site === "Still looking"
   const priority = (k) => has("priorities", k)
   const quality = (k) => has("qualities", k)
@@ -226,15 +247,20 @@ export function composeBrief(project) {
       priority("Privacy") && "Views from neighbouring properties will help determine where screening is needed.",
     ),
     spatial: join(
+      linked && courtyard
+        ? "A central link connects the private and communal wings around a shared courtyard."
+        : layout,
       open &&
         (volume
-          ? "The kitchen, dining area and lounge form a single room where conversation can carry easily from the kitchen to the table."
-          : "An open plan brings the kitchen, dining area and lounge together so that conversation can continue while meals are prepared."),
-      volume && +s.beds > 0 && "The transition to the bedrooms calls for a quieter, more intimate scale.",
-      quality("Courtyard") &&
-        "A courtyard gives the surrounding rooms a shared outlook and a sheltered place to gather.",
+          ? "The kitchen, dining and living areas share a single open volume at the heart of the home."
+          : "The open plan brings cooking, dining and gathering together in one space."),
+      !layout && volume && +s.beds > 0 && "The bedrooms take on a quieter, more intimate scale.",
+      courtyard &&
+        !linked &&
+        s.configuration !== "Courtyard" &&
+        "The courtyard gives the surrounding rooms a shared outlook.",
       quality("Indoor-outdoor living") &&
-        "Direct access from the living area extends everyday activities outdoors.",
+        (courtyard ? "The living area opens directly onto the courtyard." : "The living area extends outdoors."),
       quality("Compact footprint") && "Short circulation routes keep more of the floor area available for living.",
       priority("Accessibility") &&
         (s.storeys === "Single storey"
@@ -242,7 +268,7 @@ export function composeBrief(project) {
           : "Clear routes and generous doorways make movement through the home easier."),
       priority("Future expansion") &&
         "The layout should leave space for an addition without disrupting the main living area.",
-      extra.length ? "The plan also allows for " + list(extra) + "." : "",
+      extra.length ? "The layout includes " + list(extra) + "." : "",
     ),
     materials: join(
       has("finishes", "Light steel framing") &&
