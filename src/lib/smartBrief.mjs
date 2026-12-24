@@ -56,7 +56,7 @@ export const choices = {
 
 const styles = [
   "A simple pitched roof gives the house its barn silhouette. We would carry that roofline through to the interior so you can read the shape of the building from inside.",
-  "A sheltered stoep could become the centre of daily life, with the kitchen and living room opening onto it.",
+  "The design draws on the simple forms and generous proportions of a traditional farmhouse, with a restrained approach to detailing.",
   "We would keep the plan simple and align doorways, windows and built-in furniture to give each room a quiet backdrop.",
   "Pale surfaces and warm wood tones could bring reflected daylight into the deeper parts of the house.",
   "Visible connections and a clear rhythm of structural bays would give the interior its industrial character.",
@@ -64,6 +64,34 @@ const styles = [
   "We would keep the roofline low among the trees and frame individual views into the bush from each room.",
   "Separate pavilions could give the living and sleeping spaces their own outlooks, linked by a sheltered walkway.",
 ]
+const influences = {
+  "Contemporary barn":
+    "The influence of barn architecture comes through in the clarity of the roofline and the scale of the main living spaces.",
+  "Modern farmhouse":
+    "A modern farmhouse influence brings a more informal, lived-in quality to the shared spaces.",
+  Minimalist:
+    "A minimalist influence keeps the detailing quiet, allowing changes in light and proportion to define each space.",
+  Scandinavian:
+    "Scandinavian influences bring warmth to the interiors through natural textures, soft daylight and simple detailing.",
+  Industrial: "An industrial influence draws attention to the way materials meet and the rhythm of the structure.",
+  "Contemporary coastal":
+    "A coastal influence favours an airy interior with gentle contrasts in colour and texture.",
+  "Bushveld retreat":
+    "The intimacy of a bushveld retreat informs how the rooms frame views and offer a sense of shelter.",
+  "Pavilion style":
+    "Pavilion architecture informs the transitions between shared spaces and quieter areas of the home.",
+}
+
+function architecturalDirection({ style, influence }) {
+  const primary = styles[choices.style.indexOf(style)]
+  if (!primary || style === influence || !choices.style.includes(influence)) return primary
+  const form =
+    style === "Contemporary barn"
+      ? "The design takes its cue from the simple pitched form of a contemporary barn."
+      : primary
+  return join(form, influences[influence])
+}
+
 const qualities = [
   "The kitchen, dining area and lounge could share one room, with the dining table linking cooking and conversation.",
   "A higher ceiling over the shared living space would give it a sense of scale while the bedrooms remain more intimate.",
@@ -153,7 +181,7 @@ export function composeBrief(project) {
         : "",
       s.personal?.trim(),
     ),
-    designDirection: join(styles[choices.style.indexOf(s.style)], ...direction.slice(0, 2)),
+    designDirection: join(architecturalDirection(s), ...direction.slice(0, 2)),
     siteResponse: join(
       sites
         ? "The search for a site is still open" +
