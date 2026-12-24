@@ -169,7 +169,6 @@ export async function drawSheet(canvas, details, sheet, index, count, width) {
   text("Pequeño", 92, 108, 28, "bold @px Arial", 220)
   text(sheet ? details.project.trim() : "RESIDENTIAL DESIGN", 776, 103, 16, mono, 455, "right")
   rule(1106)
-  text(details.date, 64, 1140, 14, mono, 325)
   text("+", 420, 1142, 22, mono, 30, "center", orange)
   text(
     "SHEET   " + String(index + 1).padStart(2, "0") + " / " + String(count).padStart(2, "0"),
