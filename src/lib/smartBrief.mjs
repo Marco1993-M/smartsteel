@@ -54,16 +54,21 @@ export const choices = {
   ],
 }
 
-const styles = [
-  "A simple pitched roof gives the house its barn silhouette. We would carry that roofline through to the interior so you can read the shape of the building from inside.",
-  "The design draws on the simple forms and generous proportions of a traditional farmhouse, with a restrained approach to detailing.",
-  "We would keep the plan simple and align doorways, windows and built-in furniture to give each room a quiet backdrop.",
-  "Pale surfaces and warm wood tones could bring reflected daylight into the deeper parts of the house.",
-  "Visible connections and a clear rhythm of structural bays would give the interior its industrial character.",
-  "A sheltered terrace could extend the living space outdoors while offering protection from coastal winds.",
-  "We would keep the roofline low among the trees and frame individual views into the bush from each room.",
-  "Separate pavilions could give the living and sleeping spaces their own outlooks, linked by a sheltered walkway.",
-]
+const styles = {
+  "Contemporary barn": "The simple pitched roof of a contemporary barn gives the house its distinctive profile.",
+  "Modern farmhouse":
+    "The design draws on the generous proportions and straightforward detailing of a traditional farmhouse.",
+  Minimalist: "Simple forms and quiet surfaces give the changing light a prominent role in each room.",
+  Scandinavian:
+    "A Scandinavian approach pairs pale surfaces with natural textures to bring warmth to the interior.",
+  Industrial: "The rhythm of the structure and the way materials meet give the interior its industrial character.",
+  "Contemporary coastal":
+    "A contemporary coastal approach favours light interiors and a close relationship with the outdoors.",
+  "Bushveld retreat":
+    "The character of a bushveld retreat lies in the contrast between sheltered rooms and expansive views.",
+  "Pavilion style":
+    "A pavilion layout gives different parts of the home their own outlook while keeping them connected.",
+}
 const influences = {
   "Contemporary barn":
     "The influence of barn architecture comes through in the clarity of the roofline and the scale of the main living spaces.",
@@ -82,37 +87,24 @@ const influences = {
     "Pavilion architecture informs the transitions between shared spaces and quieter areas of the home.",
 }
 
-function architecturalDirection({ style, influence }) {
-  const primary = styles[choices.style.indexOf(style)]
-  if (!primary || style === influence || !choices.style.includes(influence)) return primary
-  const form =
-    style === "Contemporary barn"
-      ? "The design takes its cue from the simple pitched form of a contemporary barn."
-      : primary
-  return join(form, influences[influence])
+function architecturalDirection({ style, influence }, volume) {
+  const primary = choices.style.includes(style) && styles[style]
+  if (!primary) return ""
+  const barn = style === "Contemporary barn"
+  return join(
+    barn && volume
+      ? "The double-height living space follows the pitch of the roof, giving the interior the distinctive proportions of a contemporary barn."
+      : primary,
+    style !== influence &&
+      choices.style.includes(influence) &&
+      (barn && influence === "Scandinavian"
+        ? "Natural textures, warm tones and restrained detailing lend the space a Scandinavian character."
+        : influences[influence]),
+  )
 }
 
-const qualities = [
-  "The kitchen, dining area and lounge could share one room, with the dining table linking cooking and conversation.",
-  "A higher ceiling over the shared living space would give it a sense of scale while the bedrooms remain more intimate.",
-  "Wide openings could bring the outdoor seating area into everyday use.",
-  "A courtyard could give rooms on opposite sides of the house a shared view and a sheltered place to gather.",
-  "Leaving the structure visible would reveal how the roof is supported.",
-  "Short routes between rooms would keep more of the floor area available for living.",
-]
-const priorities = [
-  "We would study how daylight moves through the rooms over the course of a day.",
-  "Offset windows and carefully placed screens could keep neighbouring sightlines away from private rooms.",
-  "We would allow for generous doorways and easy movement between rooms.",
-  "We would favour finishes that weather well and are easy to repair.",
-  "Roof orientation and space for batteries would be considered early in the design.",
-  "The plan should leave a clear place for a future addition without disrupting the main living space.",
-  "Repeating spans and aligning walls would help simplify construction.",
-]
 const join = (...parts) => parts.filter(Boolean).join(" ")
 const list = (items) => new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" }).format(items)
-const sentences = (key, items, copy) =>
-  choices[key].map((label, i) => items?.includes(label) && copy[i]).filter(Boolean)
 const noun = (n, word) =>
   Number(n) > 0
     ? (["", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] || n) +
@@ -124,7 +116,7 @@ export function composeBrief(project) {
   const s = project.smart || {}
   const has = (key, v) => s[key]?.includes(v)
   const use = {
-    "Permanent residence": "a permanent home",
+    "Permanent residence": "a permanent residence",
     "Holiday home": "a holiday home",
     "Rental home": "a rental home",
     "Guest cottage": "a guest cottage",
@@ -159,65 +151,113 @@ export function composeBrief(project) {
         })[x] || x.toLowerCase(),
     )
   const sites = s.site === "Still looking"
-  const direction = sentences("qualities", s.qualities, qualities)
-  const goals = sentences("priorities", s.priorities, priorities)
-  if (atelier && light) goals.shift()
-  const verb = { "New build": "build", Renovation: "renovate", Extension: "extend" }[s.work]
-  const aim =
-    use && verb ? "You plan to " + verb + " " + use : use || work ? "You are planning " + (use || work) : ""
+  const priority = (k) => has("priorities", k)
+  const quality = (k) => has("qualities", k)
+  const open = quality("Open plan"),
+    volume = quality("Double volume")
+  const place = project.location?.trim()
+  const location = place
+    ? /^the Garden Route$/i.test(place) || /^Garden Route$/i.test(place)
+      ? "along the Garden Route"
+      : "in " + place
+    : ""
+  const scope =
+    use && s.work === "Renovation"
+      ? "the renovation of " + use
+      : use && s.work === "Extension"
+        ? "an extension to " + use
+        : use || work
+  const name = project.name?.trim()
+  const subject = name || "The proposed home"
+  const description = scope ? join(name || "The project", "is conceived as", scope, location) + "." : ""
+  const dimension =
+    area || levels
+      ? join(description ? "The proposed layout" : subject, area ? "covers " + area : "is arranged", levels) + "."
+      : ""
   return {
-    background: join(
-      aim ? aim + (project.location?.trim() ? " in " + project.location.trim() : "") + "." : "",
-      area || levels
-        ? "The plan allows for " + (area || "accommodation") + (levels ? " " + levels : "") + "."
-        : "",
-    ),
+    background:
+      use && area && levels && s.work === "New build"
+        ? join(subject, "is conceived as", use, location) + ", with " + area + " arranged " + levels + "."
+        : join(description, dimension),
     designBrief: join(
-      rooms.length ? "You would like " + list(rooms) + "." : "",
-      atelier
-        ? light
-          ? "For the atelier, soft, even daylight would make it easier to work without glare or strong shadows."
-          : "A dedicated place to make art is an important part of the brief."
-        : "",
+      atelier && light
+        ? "The home should make space for an artist’s daily practice. In the atelier, soft, even daylight is essential for judging colour and tone without glare or harsh shadows."
+        : atelier
+          ? "The brief makes room for a regular studio practice at home, with an atelier for making art."
+          : "",
+      rooms.length ? "The accommodation includes " + list(rooms) + "." : "",
       s.personal?.trim(),
     ),
-    designDirection: join(architecturalDirection(s), ...direction.slice(0, 2)),
+    designDirection: join(
+      architecturalDirection(s, volume),
+      volume &&
+        s.style !== "Contemporary barn" &&
+        "A double-height living space gives the communal part of the home a more generous scale.",
+      quality("Exposed structure") && "Exposed structural elements reveal the rhythm of the roof.",
+    ),
     siteResponse: join(
       sites
-        ? "The search for a site is still open" +
-            (terrain ? ", with a preference for " + terrain + " ground" : "") +
-            "."
+        ? join(
+            "The search for a suitable property is still under way.",
+            terrain
+              ? "The preference is for " +
+                  terrain +
+                  " ground" +
+                  (terrain === "level" && s.storeys === "Single storey"
+                    ? " to ease the transition between house and garden and limit excavation"
+                    : "") +
+                  "."
+              : "",
+            "Orientation, views and access will guide the final layout once a property is chosen.",
+          )
         : s.site
-          ? "With the site secured, we can assess access, views and orientation."
+          ? "The position of the house will respond to the site’s orientation, views and points of access."
           : "",
-      !sites && terrain
-        ? terrain === "level"
-          ? "The level ground offers scope for an easy transition between the house and garden."
-          : "On " +
-            (terrain === "steep" ? "a steep" : "a gentle") +
-            " slope, we would follow the contours to limit excavation."
-        : "",
-      ...goals,
+      !sites &&
+        terrain &&
+        (terrain === "level"
+          ? "The level ground lends itself to a gentle transition between house and garden."
+          : "Following the contours of the " +
+            (terrain === "steep" ? "steep" : "gently sloping") +
+            " site can limit excavation."),
+      light &&
+        !atelier &&
+        "The path of the sun will inform the placement of windows and the depth of shade each room needs.",
+      priority("Privacy") && "Views from neighbouring properties will help determine where screening is needed.",
     ),
     spatial: join(
-      ...direction.slice(2),
-      extra.length ? "The layout should also make room for " + list(extra) + "." : "",
-      s.storeys === "Single storey" && has("priorities", "Accessibility")
-        ? "A continuous, step-free route would link the entrance to the living spaces and bedrooms."
-        : "",
+      open &&
+        (volume
+          ? "The kitchen, dining area and lounge form a single room where conversation can carry easily from the kitchen to the table."
+          : "An open plan brings the kitchen, dining area and lounge together so that conversation can continue while meals are prepared."),
+      volume && +s.beds > 0 && "The transition to the bedrooms calls for a quieter, more intimate scale.",
+      quality("Courtyard") &&
+        "A courtyard gives the surrounding rooms a shared outlook and a sheltered place to gather.",
+      quality("Indoor-outdoor living") &&
+        "Direct access from the living area extends everyday activities outdoors.",
+      quality("Compact footprint") && "Short circulation routes keep more of the floor area available for living.",
+      priority("Accessibility") &&
+        (s.storeys === "Single storey"
+          ? "A step-free route connects the entrance with the main rooms."
+          : "Clear routes and generous doorways make movement through the home easier."),
+      priority("Future expansion") &&
+        "The layout should leave space for an addition without disrupting the main living area.",
+      extra.length ? "The plan also allows for " + list(extra) + "." : "",
     ),
     materials: join(
-      has("finishes", "Light steel framing")
-        ? "We propose exploring light steel framing for the primary structure."
-        : "",
+      has("finishes", "Light steel framing") &&
+        "Light steel framing is under consideration for the primary structure.",
       palette.length
         ? "The proposed palette " + (palette.length === 1 ? "includes " : "combines ") + list(palette) + "."
         : "",
+      priority("Low maintenance") && "Finishes should weather well and be easy to repair.",
+      priority("Construction efficiency") &&
+        "Consistent spans and aligned walls can simplify fabrication and assembly.",
+      priority("Energy independence") &&
+        "Early planning for solar exposure and energy storage will support the aim of greater energy independence.",
     ),
     clientBudget:
-      +s.budget > 0
-        ? "Your target construction budget is R " + Number(s.budget).toLocaleString("en-ZA") + "."
-        : "",
+      +s.budget > 0 ? "The target construction budget is R " + Number(s.budget).toLocaleString("en-ZA") + "." : "",
     confirmations: s.questions?.trim() || "",
   }
 }

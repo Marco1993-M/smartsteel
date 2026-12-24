@@ -1,10 +1,10 @@
 export const briefFields = [
-  ["background", "Project background", "Who will live here and what brings them to this project?"],
-  ["designBrief", "Our understanding of your brief", "Describe daily life, rooms, accessibility and priorities."],
-  ["designDirection", "Design direction", "How will form, volume and light respond to the brief?"],
-  ["siteResponse", "Site & landscape", "Location, orientation, views and constraints."],
-  ["spatial", "Spatial organisation", "How should living, private and service spaces connect?"],
-  ["materials", "Materials & construction", "Proposed structure, finishes and material palette."],
+  ["background", "Project Overview", "Who will live here and what brings them to this project?"],
+  ["designBrief", "The Brief", "Describe daily life, rooms, accessibility and priorities."],
+  ["siteResponse", "Site & Context", "Location, orientation, views and constraints."],
+  ["designDirection", "Architectural Expression", "How will form, volume and light respond to the brief?"],
+  ["spatial", "Spatial Organisation", "How should living, private and service spaces connect?"],
+  ["materials", "Materiality & Construction", "Proposed structure, finishes and material palette."],
   ["clientBudget", "Client budget", "Only include the budget the client has shared.", true],
   ["confirmations", "Questions for the client", "What decisions still need confirmation?", true],
 ]
@@ -14,6 +14,10 @@ export function narrativePages(sections) {
   const ctx = document.createElement("canvas").getContext("2d")
   ctx.font = "20px Arial"
   const pages = []
+  const leading = 32,
+    blockGap = 101,
+    available = 770
+  const maxLines = Math.floor((available - blockGap) / leading)
   let page,
     space = 0
   for (const [i, { key, heading, value }] of sections.entries()) {
@@ -38,17 +42,17 @@ export function narrativePages(sections) {
     }
     let continued = false
     while (lines.length) {
-      if (space < 85 + 29 * Math.min(lines.length, 23)) {
-        page = { url: "text-" + pages.length, blocks: [], size: 20, leading: 29 }
+      if (space < blockGap + leading * Math.min(lines.length, maxLines)) {
+        page = { url: "text-" + pages.length, blocks: [], size: 20, leading, blockGap }
         pages.push(page)
-        space = 780
+        space = available
       }
-      let n = Math.floor((space - 85) / 29)
+      let n = Math.floor((space - blockGap) / leading)
       if (lines.length === n + 1) n--
       const part = lines.splice(0, n)
       page.blocks.push({ key, heading: heading + (continued ? " (continued)" : ""), number: i + 1, lines: part })
       continued = true
-      space -= 85 + part.length * 29
+      space -= blockGap + part.length * leading
     }
   }
   // Keep the design response together when it fits on the following page.
@@ -57,7 +61,7 @@ export function narrativePages(sections) {
     const boundary = first.blocks.findIndex((b) => b.key === "designDirection")
     if (boundary > 0) {
       const response = [...first.blocks.slice(boundary), ...second.blocks]
-      if (response.reduce((sum, b) => sum + 85 + b.lines.length * 29, 0) <= 780) {
+      if (response.reduce((sum, b) => sum + blockGap + b.lines.length * leading, 0) <= available) {
         first.blocks = first.blocks.slice(0, boundary)
         second.blocks = response
       }
@@ -91,7 +95,7 @@ export async function drawSheet(canvas, details, sheet, index, count, width) {
   }
   if (sheet?.blocks) {
     const brief = sheet.blocks.every((b) =>
-      ["background", "designBrief", "clientBudget", "confirmations"].includes(b.key),
+      ["background", "designBrief", "siteResponse", "clientBudget", "confirmations"].includes(b.key),
     )
     text(brief ? "The" : "Design", 60, 248, 92, serif, 315)
     text(brief ? "Brief" : "Intent", brief ? 226 : 347, 248, 92, "italic " + serif, 410)
@@ -101,11 +105,12 @@ export async function drawSheet(canvas, details, sheet, index, count, width) {
         rule(y, 64, 712, ink)
         text(String(block.number).padStart(2, "0"), 64, y + 47, 16, mono, 50, "left", orange)
         text(block.heading, 132, y + 47, 35, serif, 644)
-        y += 85
+        y += sheet.blockGap - 9
         for (const line of block.lines) {
           text(line, 132, y, sheet.size, "@px Arial", 644)
           y += sheet.leading
         }
+        y += 9
       }
     }
   } else if (sheet) {
