@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Download, ImagePlus, X } from "lucide-react"
-import { drawSheet, downloadConcept } from "../../lib/pequenoConcept"
+import { drawSheet, downloadConcept, briefFields, narrativePages } from "../../lib/pequenoConcept"
 
 const card = "rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
 const field = "mt-1 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal"
@@ -35,9 +35,32 @@ export default function ConceptEditor({ workspace }) {
   const shared = Boolean(workspace)
   const urls = useRef(new Set())
   const included = useMemo(() => images.filter((item) => item.include), [images])
-  const index = included.findIndex((item) => item.url === selected) + 1
-  const sheet = included[index - 1]
-  const ready = details.client.trim() && details.project.trim() && included.length > 0
+  const brief = workspace?.brief || localDetails
+  const [editing, setEditing] = useState(null)
+  const sections = useMemo(
+    () =>
+      briefFields
+        .filter(([key]) => brief[key]?.trim())
+        .map(([key, heading, , optional]) => {
+          const settings = brief.pdfSections?.[key]
+          return {
+            key,
+            heading,
+            enabled: settings?.enabled ?? !optional,
+            value: settings?.copy ?? brief[key],
+            custom: settings?.copy != null,
+          }
+        }),
+    [brief],
+  )
+  const pages = useMemo(
+    () => (library ? [] : narrativePages(sections.filter((s) => s.enabled && s.value.trim()))),
+    [sections, library],
+  )
+  const sheets = [...pages, ...included]
+  const index = sheets.findIndex((item) => item.url === selected) + 1
+  const sheet = sheets[index - 1]
+  const ready = details.client.trim() && details.project.trim() && sheets.length > 0
 
   useEffect(() => {
     if (shared) return
@@ -48,7 +71,7 @@ export default function ConceptEditor({ workspace }) {
     if (library) return
     let active = true
     const proof = document.createElement("canvas")
-    drawSheet(proof, details, sheet, index, included.length + 1, 840)
+    drawSheet(proof, details, sheet, index, sheets.length + 1, 840)
       .then(() => {
         if (active) canvas.current.getContext("2d").drawImage(proof, 0, 0)
       })
@@ -58,7 +81,7 @@ export default function ConceptEditor({ workspace }) {
     return () => {
       active = false
     }
-  }, [details, sheet, index, included.length, library])
+  }, [details, sheet, index, sheets.length, library])
 
   async function addFiles(list) {
     if (busy || !list.length) return
@@ -101,7 +124,7 @@ export default function ConceptEditor({ workspace }) {
     workspace?.lock(true)
     setBusy("Preparing PDF…")
     try {
-      await downloadConcept(details, included, workspace?.archive)
+      await downloadConcept(details, sheets, workspace?.archive)
     } catch {
       setError("PDF export failed. Check the selected images or try fewer pages.")
     } finally {
@@ -224,6 +247,68 @@ export default function ConceptEditor({ workspace }) {
           </section>
         )}
         <section className={card}>
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-lg font-semibold tracking-tight">Document contents</h2>
+            <button className="font-medium text-[#ad3419]" onClick={workspace?.editBrief}>
+              Edit brief
+            </button>
+          </div>
+          <p className="my-3 text-xs leading-5 text-slate-500">
+            Selected sections follow the cover. Plans and renders come last.
+          </p>
+          {!sections.length && (
+            <button className="text-left font-medium" onClick={workspace?.editBrief}>
+              Add a brief or continue with images only →
+            </button>
+          )}
+          {sections.map(({ key, heading, value, enabled, custom }) => {
+            const target = pages.find((page) => page.blocks.some((b) => b.key === key))
+            return (
+              <div key={key} className="border-t border-slate-100 py-3">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="flex items-center gap-3 font-medium">
+                    <input
+                      type="checkbox"
+                      className="size-4 shrink-0 accent-[#ff5b36]"
+                      checked={enabled}
+                      onChange={(e) => workspace.updatePdf(key, { enabled: e.target.checked })}
+                    />
+                    {heading}
+                  </label>
+                  <button
+                    className="shrink-0 text-xs text-slate-600 underline"
+                    onClick={() => {
+                      setEditing(editing === key ? null : key)
+                      if (target) setSelected(target.url)
+                    }}
+                  >
+                    {editing === key ? "Done" : custom ? "PDF wording" : "Refine"}
+                  </button>
+                </div>
+                {editing === key && (
+                  <>
+                    <textarea
+                      className={field + " leading-6"}
+                      rows={5}
+                      aria-label={"PDF wording for " + heading}
+                      value={value}
+                      onChange={(e) => workspace.updatePdf(key, { copy: e.target.value })}
+                    />
+                    <div className="mt-2 flex justify-between text-xs text-slate-500">
+                      Changes apply to this PDF wording only.
+                      {custom && (
+                        <button className="underline" onClick={() => workspace.updatePdf(key, { copy: null })}>
+                          Use brief
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            )
+          })}
+        </section>
+        <section className={card}>
           <div className="mb-4 flex items-center justify-between">
             <h2 className="text-lg font-semibold tracking-tight">Plans & renders</h2>
             <span className="text-slate-500">{included.length} selected</span>
@@ -308,7 +393,7 @@ export default function ConceptEditor({ workspace }) {
         </button>
         {!ready && (
           <p className="text-center text-xs text-slate-500">
-            Enter the project and client names, then select at least one image.
+            Enter the project and client names, then select a section or image.
           </p>
         )}
       </fieldset>
@@ -322,18 +407,18 @@ export default function ConceptEditor({ workspace }) {
               className={icon}
               aria-label="Previous page"
               disabled={!index}
-              onClick={() => setSelected(included[index - 2]?.url || null)}
+              onClick={() => setSelected(sheets[index - 2]?.url || null)}
             >
               <ChevronLeft size={18} />
             </button>
             <span aria-live="polite">
-              {index + 1} / {included.length + 1}
+              {index + 1} / {sheets.length + 1}
             </span>
             <button
               className={icon}
               aria-label="Next page"
-              disabled={index === included.length}
-              onClick={() => setSelected(included[index].url)}
+              disabled={index === sheets.length}
+              onClick={() => setSelected(sheets[index].url)}
             >
               <ChevronRight size={18} />
             </button>

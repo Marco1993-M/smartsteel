@@ -1,0 +1,204 @@
+"use client"
+import { useState } from "react"
+import { briefFields } from "../../lib/pequenoConcept"
+import { choices, composeBrief, draftChanges } from "../../lib/smartBrief.mjs"
+
+const field =
+  "mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:outline-[#ff5b36]"
+const card = "min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+const subtle = "text-xs font-normal text-slate-500"
+export default function SmartBrief({ project, save, review }) {
+  const [editing, setEditing] = useState(false)
+  const s = project.smart || {}
+  const draft = composeBrief(project)
+  const change = (key, value) => save({ smart: { ...s, [key]: value } })
+  const changes = draftChanges(project, draft)
+  const pending = briefFields.some(([k]) => k in changes && (project[k] || "") !== changes[k])
+  const hasText = briefFields.some(([k]) => project[k]?.trim())
+  function select(key, label) {
+    return (
+      <label className="min-w-0 text-xs font-semibold" key={key}>
+        {label}
+        <select className={field} value={s[key] || ""} onChange={(e) => change(key, e.target.value)}>
+          <option value="">Choose…</option>
+          {choices[key].map((v) => (
+            <option key={v}>{v}</option>
+          ))}
+        </select>
+      </label>
+    )
+  }
+  function pills(key, title) {
+    return (
+      <fieldset className="mt-5">
+        <legend className="mb-2 text-xs font-semibold">{title}</legend>
+        <div className="flex flex-wrap gap-2">
+          {choices[key].map((v) => {
+            const items = s[key] || [],
+              on = items.includes(v)
+            return (
+              <button
+                key={v}
+                aria-pressed={on}
+                className="rounded-full border border-slate-200 px-3 py-2 text-xs font-medium text-slate-600 hover:border-[#ff5b36] aria-pressed:border-[#ff5b36] aria-pressed:bg-orange-50 aria-pressed:text-[#a13016]"
+                onClick={() => change(key, on ? items.filter((x) => x !== v) : [...items, v])}
+              >
+                {v}
+              </button>
+            )
+          })}
+        </div>
+      </fieldset>
+    )
+  }
+  return (
+    <div className="grid items-start gap-5 lg:grid-cols-[1.1fr_1fr]">
+      <section className={card}>
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-xl font-semibold tracking-tight">Smart Brief</h3>
+          <span className={subtle}>All fields optional</span>
+        </div>
+        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+          {select("use", "Residence")}
+          {select("work", "Project type")}
+          {select("storeys", "Levels")}
+          {select("site", "Site status")}
+          {select("land", s.site === "Still looking" ? "Preferred terrain" : "Terrain")}
+          {[
+            ["area", "Floor area (m²)"],
+            ["beds", "Bedrooms"],
+            ["baths", "Bathrooms"],
+            ["living", "Living areas"],
+            ["study", "Studies"],
+            ["garage", "Garage bays"],
+            ["budget", "Build budget (R)"],
+          ].map(([key, title]) => (
+            <label className="min-w-0 text-xs font-semibold" key={key}>
+              {title}
+              <input
+                className={field}
+                type="number"
+                min="0"
+                placeholder="—"
+                value={(key === "area" ? project.floorArea : s[key]) ?? ""}
+                onChange={(e) => {
+                  const value =
+                    e.target.value === ""
+                      ? ""
+                      : Math.max(0, key === "area" ? +e.target.value : Math.floor(+e.target.value))
+                  if (key === "area") save({ floorArea: value })
+                  else change(key, value)
+                }}
+              />
+            </label>
+          ))}
+        </div>
+        {pills("extras", "Additional spaces")}
+        <div className="mt-6 border-t border-slate-100 pt-5">{select("style", "Architectural expression")}</div>
+        {pills("qualities", "Spatial qualities")}
+        {pills("finishes", "Materials & construction")}
+        {pills("priorities", "Design priorities")}
+        <label className="mt-6 block text-xs font-semibold">
+          Personal touches
+          <textarea
+            className={field}
+            rows={3}
+            placeholder="Add a sentence in the client’s voice or your own. This appears as written."
+            value={s.personal || ""}
+            onChange={(e) => change("personal", e.target.value)}
+          />
+        </label>
+        <p className="mt-2 text-xs text-slate-500">
+          Use Overview for private notes. Floor area is shared with Overview.
+        </p>
+      </section>
+      <section id="smart-draft" className={card + " lg:sticky lg:top-4 lg:max-h-[90vh] lg:overflow-auto"}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h3 className="text-lg font-semibold">Client brief</h3>
+          <button
+            disabled={!pending}
+            className="rounded-xl bg-[#ff5b36] px-4 py-2.5 font-semibold text-slate-950 disabled:bg-slate-100 disabled:text-slate-500"
+            onClick={() => save(changes)}
+          >
+            {hasText ? "Update brief" : "Generate brief"}
+          </button>
+        </div>
+        <p className="my-4 text-xs leading-5 text-slate-500" role="status">
+          {pending
+            ? "Edit the draft now or generate it as written. Updates keep your edits."
+            : hasText
+              ? "Edit any paragraph below. Your changes save automatically."
+              : "Choose a few details to get started, or write your own brief."}
+        </p>
+        {briefFields.map(([key, title, hint, optional]) => {
+          const value = project[key] || ""
+          const custom = Object.hasOwn(project.generatedBrief || {}, key)
+            ? value !== project.generatedBrief[key]
+            : !!value
+          if (!editing && !value && !custom && !draft[key]) return null
+          const preview = !custom && !value && draft[key]
+          const suggestion = !preview && draft[key] !== value && draft[key]
+          return (
+            <div key={key} className="border-t border-slate-100 py-4">
+              <label className="block font-semibold">
+                {title}
+                {optional && <span className={"ml-2 " + subtle}>Off by default in PDF</span>}
+                <textarea
+                  aria-label={title}
+                  rows={Math.min(10, Math.max(2, Math.ceil((preview || value).length / 52) + 1))}
+                  className={field + " leading-6"}
+                  placeholder={hint}
+                  value={preview || value}
+                  onChange={(e) =>
+                    save({
+                      [key]: e.target.value,
+                      generatedBrief: { ...project.generatedBrief, [key]: project.generatedBrief?.[key] ?? null },
+                    })
+                  }
+                />
+              </label>
+              {custom && <span className={subtle}>Edited · protected from updates</span>}
+              {suggestion && (
+                <details className="mt-2 text-xs leading-5">
+                  <summary className="cursor-pointer font-semibold text-[#ac361b]">Suggested wording</summary>
+                  <p className="my-2 whitespace-pre-line">{suggestion}</p>
+                  <button
+                    className="underline"
+                    onClick={() => {
+                      if (!value || window.confirm("Replace your wording for this section only?"))
+                        save({
+                          [key]: suggestion,
+                          generatedBrief: { ...project.generatedBrief, [key]: suggestion },
+                        })
+                    }}
+                  >
+                    Use this wording
+                  </button>
+                </details>
+              )}
+              {project.pdfSections?.[key]?.copy != null && (
+                <p className={subtle}>
+                  The PDF uses separate wording. Select “Use brief” in Design concept to sync it.
+                </p>
+              )}
+            </div>
+          )
+        })}
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          <button className="text-xs font-semibold text-slate-600" onClick={() => setEditing(!editing)}>
+            {editing ? "Hide unused sections" : "Show all sections"}
+          </button>
+          <button
+            className="font-semibold text-[#ad3419]"
+            onClick={() => {
+              if (pending) save(changes)
+              review()
+            }}
+          >
+            {pending ? "Apply & review PDF →" : "Review client PDF →"}
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}

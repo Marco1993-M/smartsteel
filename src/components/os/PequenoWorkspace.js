@@ -16,9 +16,11 @@ import {
 import { records, openPreview } from "../../lib/pequenoPreview"
 import { calculate, openDraft } from "../../lib/residentialEstimate.mjs"
 import ResidentialEstimator from "./ResidentialEstimator"
+import { briefFields } from "../../lib/pequenoConcept"
+import SmartBrief from "./SmartBrief"
 import ConceptEditor from "./ConceptEditor"
 
-const tabs = ["Overview", "Design concept", "Estimate", "Documents", "Media"]
+const tabs = ["Overview", "Brief", "Design concept", "Estimate", "Documents", "Media"]
 const input =
   "mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal text-slate-950"
 const button =
@@ -569,7 +571,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                   {owned.length === 1 ? "projects for this client" : owned.length + " projects"}.
                 </p>
                 <label className="mt-5 block font-medium text-slate-600">
-                  Project brief & internal notes
+                  Internal notes
                   <textarea
                     rows={4}
                     className={input}
@@ -622,6 +624,9 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                           <span className="mt-1 block text-xs text-slate-500">
                             {
                               [
+                                briefFields.some(([k]) => project[k]?.trim())
+                                  ? "Review the project brief"
+                                  : "Capture the client’s priorities",
                                 images.length
                                   ? images.filter((img) => img.include).length + " selected images"
                                   : "Add plans and renders",
@@ -676,12 +681,26 @@ export default function PequenoWorkspace({ storage, concept = false }) {
           </p>
         )}
         {missing.length > 0 && !mediaError && <p role="status">Loading project images…</p>}
+        {tab === "Brief" && (
+          <SmartBrief
+            key={id}
+            project={project}
+            save={(changes) => patch(project, changes)}
+            review={() => navigate(id, "Design concept")}
+          />
+        )}
         {!missing.length && (tab === "Design concept" || tab === "Media") && (
           <ConceptEditor
             key={id + tab}
             workspace={{
               library: tab === "Media",
               details: { client: client.name, project: project.name, location: project.location },
+              brief: project,
+              editBrief: () => navigate(id, "Brief"),
+              updatePdf: (key, change) =>
+                patch(project, {
+                  pdfSections: { ...project.pdfSections, [key]: { ...project.pdfSections?.[key], ...change } },
+                }),
               images,
               lock,
               setImages: (change) => {
