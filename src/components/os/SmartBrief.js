@@ -11,17 +11,28 @@ export default function SmartBrief({ project, save, review }) {
   const [editing, setEditing] = useState(false)
   const s = project.smart || {}
   const draft = composeBrief(project)
-  const change = (key, value) => save({ smart: { ...s, [key]: value } })
+  function change(key, value) {
+    const smart = { ...s, [key]: value }
+    if (key === "style" && (!value || value === smart.influence)) delete smart.influence
+    save({ smart })
+  }
   const changes = draftChanges(project, draft)
   const pending = briefFields.some(([k]) => k in changes && (project[k] || "") !== changes[k])
   const hasText = briefFields.some(([k]) => project[k]?.trim())
   function select(key, label) {
+    const secondary = key === "influence"
+    const options = secondary ? choices.style.filter((v) => v !== s.style) : choices[key]
     return (
       <label className="min-w-0 text-xs font-semibold" key={key}>
         {label}
-        <select className={field} value={s[key] || ""} onChange={(e) => change(key, e.target.value)}>
-          <option value="">Choose…</option>
-          {choices[key].map((v) => (
+        <select
+          disabled={secondary && !s.style}
+          className={field + " disabled:bg-slate-50 disabled:text-slate-400"}
+          value={s[key] || ""}
+          onChange={(e) => change(key, e.target.value)}
+        >
+          <option value="">{secondary ? "None" : "Choose…"}</option>
+          {options.map((v) => (
             <option key={v}>{v}</option>
           ))}
         </select>
@@ -94,7 +105,10 @@ export default function SmartBrief({ project, save, review }) {
           ))}
         </div>
         {pills("extras", "Additional spaces")}
-        <div className="mt-6 border-t border-slate-100 pt-5">{select("style", "Architectural expression")}</div>
+        <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
+          {select("style", "Primary architectural style")}
+          {select("influence", "Secondary influence (optional)")}
+        </div>
         {pills("qualities", "Spatial qualities")}
         {pills("finishes", "Materials & construction")}
         {pills("priorities", "Design priorities")}
