@@ -36,6 +36,15 @@ const SECTION_ICONS = {
   settings: Settings,
 }
 
+function PequenoMark({ header = false }) {
+  return (
+    <svg aria-hidden="true" viewBox={header ? "36 0 108 180" : "0 0 180 180"}
+      className={header ? "h-5 w-3 text-[#ff5b36] sm:h-[25px] sm:w-[15px]" : "size-5"}>
+      <path fill="currentColor" fillRule="evenodd" d="M36 14 140 1 143 20 39 34Z M38 55H142V180H38Z M56 73V162H124V73Z" />
+    </svg>
+  )
+}
+
 function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, activeSection, pathname, newPartnerOpportunityCount }) {
   const Toggle = sidebarCollapsed ? PanelLeftOpen : PanelLeftClose
   return (
@@ -116,9 +125,7 @@ function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobil
                   <path fill="currentColor" d="M1 18 6.3 4.4C7.5 1 12.5 1 13.7 4.4L19 18H14L10 5.2 6 18Z" />
                 </svg>
               ) : key === "lsf" ? (
-                <svg width="20" height="20" viewBox="0 0 180 180" aria-hidden="true">
-                  <path fill="currentColor" fillRule="evenodd" d="M36 14 140 1 143 20 39 34Z M38 55H142V180H38Z M56 73V162H124V73Z" />
-                </svg>
+                <PequenoMark />
               ) : <Icon size={19} strokeWidth={1.8} aria-hidden="true" />}
               <span>{label}</span>
               {badge && <sup>{newPartnerOpportunityCount > 99 ? "99+" : newPartnerOpportunityCount}</sup>}
@@ -263,7 +270,7 @@ export default function OsShellLayout({ children }) {
                 {!compactHeader ? <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{activeSection.label}</p> : null}
                 {isResidential ? (
                   <h1 className="flex items-center gap-2 text-lg font-bold tracking-tight sm:text-2xl">
-                    <span aria-hidden="true" className="h-6 w-1.5 rounded-full bg-[#ff5b36]" />
+                    <PequenoMark header />
                     Pequeño
                   </h1>
                 ) : isAtlasSection ? (

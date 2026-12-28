@@ -212,6 +212,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   const related = all.filter((r) => r.projectId === id).sort((a, b) => b.updated - a.updated)
   const library = related.find((r) => r.kind === "library")
   const images = library?.images || []
+  const hero = images.find((img) => img.url && (img.category || "Render") === "Render")
   const docs = related.filter((r) => ["pdf", "quote"].includes(r.kind))
   const quotes = docs.filter((r) => r.kind === "quote")
   const latest = quotes
@@ -457,7 +458,15 @@ export default function PequenoWorkspace({ storage, concept = false }) {
             {error}
           </p>
         )}
-        <div inert={busy}>
+        <div inert={busy} className={hero ? "relative isolate mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white px-4 pt-4 sm:px-6 sm:pt-5" : undefined}>
+          {hero && (
+            <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+              <div className="absolute inset-0 bg-cover bg-[center_72%] sm:left-[24%]"
+                style={{ backgroundImage: 'url("' + hero.url + '")' }} />
+              <div className="absolute inset-0 bg-[linear-gradient(95deg,#fff_4%,rgba(255,255,255,.91)_35%,transparent_94%)] sm:bg-[linear-gradient(95deg,#fff_25%,rgba(255,255,255,.91)_39%,transparent_72%)]" />
+              <div className="absolute inset-0 bg-[linear-gradient(to_top,#fff_0%,rgba(255,255,255,.92)_25%,transparent_62%)]" />
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="min-w-0">
               <h2 className="break-words text-3xl font-semibold tracking-tight">
@@ -500,7 +509,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
             </div>
           </div>
           <nav
-            className="mb-6 mt-5 flex gap-5 overflow-x-auto border-b border-slate-200 sm:gap-8"
+            className={"mt-5 flex gap-5 overflow-x-auto sm:gap-8 " + (hero ? "" : "mb-6 border-b border-slate-200")}
             aria-label="Project"
           >
             {(project.archived ? ["Overview", "Documents"] : tabs).map((t) => (
@@ -510,7 +519,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                 onClick={() => t !== tab && navigate(id, t)}
                 className={
                   "whitespace-nowrap border-b-2 py-3 font-semibold " +
-                  (tab === t ? "border-[#ff5b36]" : "border-transparent text-slate-500 hover:text-slate-950")
+                  (tab === t ? "border-[#ff5b36]" : "border-transparent text-slate-600 hover:text-slate-950")
                 }
               >
                 {t}
