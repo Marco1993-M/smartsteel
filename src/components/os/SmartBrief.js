@@ -13,6 +13,10 @@ export default function SmartBrief({ project, save, review }) {
   const draft = composeBrief(project)
   function change(key, value) {
     const smart = { ...s, [key]: value }
+    if (key === "interior" && value.length > 1) {
+      smart.interior =
+        value.at(-1) === "To be confirmed" ? ["To be confirmed"] : value.filter((x) => x !== "To be confirmed")
+    }
     if (key === "style" && (!value || value === smart.influence)) delete smart.influence
     save({ smart })
   }
@@ -39,12 +43,12 @@ export default function SmartBrief({ project, save, review }) {
       </label>
     )
   }
-  function pills(key, title) {
+  function pills(key, title, options = choices[key]) {
     return (
       <fieldset className="mt-5">
         <legend className="mb-2 text-xs font-semibold">{title}</legend>
         <div className="flex flex-wrap gap-2">
-          {choices[key].map((v) => {
+          {options.map((v) => {
             const items = s[key] || [],
               on = items.includes(v)
             return (
@@ -108,9 +112,18 @@ export default function SmartBrief({ project, save, review }) {
         <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
           {select("style", "Primary architectural style")}
           {select("influence", "Secondary influence (optional)")}
+          <div className="sm:col-span-2">{select("configuration", "Building configuration (optional)")}</div>
         </div>
         {pills("qualities", "Spatial qualities")}
-        {pills("finishes", "Materials & construction")}
+        {pills("finishes", "Construction")}
+        {s.finishes?.some((x) => !choices.finishes.includes(x)) &&
+          pills(
+            "finishes",
+            "Previous materials · remove to reassign below",
+            s.finishes.filter((x) => !choices.finishes.includes(x)),
+          )}
+        {pills("exterior", "Exterior finishes")}
+        {pills("interior", "Interior finishes")}
         {pills("priorities", "Design priorities")}
         <label className="mt-6 block text-xs font-semibold">
           Personal touches
