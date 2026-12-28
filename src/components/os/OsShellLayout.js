@@ -264,7 +264,7 @@ export default function OsShellLayout({ children }) {
         <OsNavigation {...{ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, activeSection, pathname, newPartnerOpportunityCount }} />
 
         <main className={`os-shell-main w-full min-w-0 max-w-full ${shellOverflow} bg-slate-50 lg:col-start-2 print:overflow-visible print:bg-white`}>
-          <div className={`os-shell-header px-4 sm:px-6 print:hidden ${compactHeader ? "relative z-20 pb-2.5 pt-[1.625rem] sm:pt-[2.125rem]" : "border-b border-slate-200 bg-white py-2.5 shadow-sm sm:py-4"}`}>
+          <div className={`os-shell-header px-4 sm:px-6 print:hidden ${isResidential ? "bg-white" : ""} ${compactHeader ? "relative z-20 pb-2.5 pt-[1.625rem] sm:pt-[2.125rem]" : "border-b border-slate-200 bg-white py-2.5 shadow-sm sm:py-4"}`}>
             <div className={`flex min-w-0 flex-wrap justify-between ${compactHeader ? "items-center gap-x-5 gap-y-2" : "items-start gap-4"}`}>
               <div className="min-w-0">
                 {!compactHeader ? <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{activeSection.label}</p> : null}

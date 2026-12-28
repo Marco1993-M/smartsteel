@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Archive,
   Pin,
-  Pencil,
   ArrowRight,
   Check,
   ChevronDown,
@@ -40,6 +39,7 @@ function fileLink(row) {
 export default function PequenoWorkspace({ storage, concept = false }) {
   const key = storage?.key || "pequeno-preview-project"
   const [loaded, ready] = useState(false)
+  const [earlyRender, setEarlyRender] = useState(null)
   const [mediaError, setMediaError] = useState("")
   const [attempt, retry] = useState(0)
   function remember(value) {
@@ -122,43 +122,71 @@ export default function PequenoWorkspace({ storage, concept = false }) {
       pool.clear()
     }
   }, [storage, key])
+  const project = all.find((r) => r.id === id)
   const media = all.find((r) => r.kind === "library" && r.projectId === id)
+  const renders = (media?.images || []).filter((img) => (img.category || "Render") === "Render")
+  const chosen = renders.find((img) => img.id === project?.headerRenderId)
+  const hero = chosen || renders[0]
   const missing = media?.images.filter((img) => !img.url) || []
   useEffect(() => {
     if (!storage || !media?.images.some((img) => !img.url)) return
     let active = true
     const pool = blobs.current
+    const controller = new AbortController()
     const pending = media.images.filter((img) => !img.url)
     const sources = new Map()
-    storage
-      .read(pending.map((img) => img.file))
-      .then(async (urls) => {
-        for (const [i, url] of urls.entries()) {
+    let published = false
+    async function loadImages() {
+      const urls = await storage.read(pending.map((img) => img.file))
+      const byImage = new Map(pending.map((img, i) => [img, urls[i]]))
+      async function load(img, priority) {
+        if (!active) return
+        try {
+          const response = await fetch(byImage.get(img), { signal: controller.signal, priority })
+          if (!response.ok) return
+          const blob = await response.blob()
           if (!active) return
-          const res = await fetch(url)
-          if (!res.ok) throw Error()
-          const blob = await res.blob()
-          if (!active) return
-          const src = URL.createObjectURL(blob)
-          pool.add(src)
-          sources.set(pending[i].id, src)
+          const url = URL.createObjectURL(blob)
+          pool.add(url)
+          sources.set(img.id, url)
+          // Publish independently without restarting the library effect.
+          if (img === hero) setEarlyRender({ media, img, url })
+        } catch {
+          // Keep successful files and offer a retry for missing ones below.
         }
-        if (active)
-          setAll((rows) =>
-            rows.map((r) =>
-              r === media
-                ? { ...r, images: r.images.map((img) => (img.url ? img : { ...img, url: sources.get(img.id) })) }
-                : r,
-            ),
-          )
-      })
-      .catch(() => {
-        if (active) setMediaError("Could not load all project images.")
-      })
+      }
+      if (hero && !hero.url) await load(hero, "high")
+      const queue = pending.filter((img) => img !== hero)
+      async function worker() {
+        while (active && queue.length) await load(queue.shift(), "low")
+      }
+      await Promise.all(Array.from({ length: Math.min(3, queue.length) }, worker))
+      if (!active) return
+      if (sources.size !== pending.length) setMediaError("Could not load all project images.")
+      else setMediaError(message => message === "Could not load all project images." ? "" : message)
+      if (sources.size) {
+        published = true
+        setEarlyRender(null)
+        setAll((rows) => rows.map((row) => row === media ? {
+          ...row,
+          images: row.images.map((img) => sources.has(img.id) ? { ...img, url: sources.get(img.id) } : img),
+        } : row))
+      }
+    }
+    loadImages().catch(() => {
+      if (active) setMediaError("Could not load all project images.")
+    })
     return () => {
       active = false
+      controller.abort()
+      if (!published) {
+        for (const url of sources.values()) {
+          URL.revokeObjectURL(url)
+          pool.delete(url)
+        }
+      }
     }
-  }, [storage, media, attempt])
+  }, [storage, media, hero, attempt])
   useEffect(() => {
     if (modal) dialog.current?.showModal()
     else dialog.current?.close()
@@ -172,7 +200,6 @@ export default function PequenoWorkspace({ storage, concept = false }) {
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
   }, [saving, busy, error])
-  const project = all.find((r) => r.id === id)
   if (loaded && !project)
     return (
       <form onSubmit={create} className={card + " mx-auto mt-10 max-w-lg space-y-5"}>
@@ -220,9 +247,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   const related = all.filter((r) => r.projectId === id).sort((a, b) => b.updated - a.updated)
   const library = related.find((r) => r.kind === "library")
   const images = library?.images || []
-  const renders = images.filter((img) => img.url && (img.category || "Render") === "Render")
-  const chosen = renders.find((img) => img.id === project.headerRenderId)
-  const hero = chosen || renders[0]
+  const headerUrl = hero?.url || (earlyRender?.media === media && earlyRender?.img === hero ? earlyRender?.url : null)
   const canEditHeader = hero && !missing.length && !project.archived
   const headerPosition = chosen || !project.headerRenderId ? project.headerPosition ?? defaultHeaderPosition : defaultHeaderPosition
   const docs = related.filter((r) => ["pdf", "quote"].includes(r.kind))
@@ -476,10 +501,10 @@ export default function PequenoWorkspace({ storage, concept = false }) {
         <div inert={busy} className={hero ? "mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white" : undefined}
           onKeyDown={(e) => { if (editingHeader && e.key === "Escape") closeHeader() }}>
           <div className={hero ? "relative isolate px-4 pt-4 sm:px-6 sm:pt-5" : undefined}>
-            {hero && (
+            {headerUrl && (
               <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
                 <div className="absolute inset-0 bg-cover sm:left-[24%]"
-                  style={{ backgroundImage: 'url("' + hero.url + '")', backgroundPosition: `center ${headerPosition}%` }} />
+                  style={{ backgroundImage: 'url("' + headerUrl + '")', backgroundPosition: `center ${headerPosition}%` }} />
                 <div className="absolute inset-0 bg-[linear-gradient(95deg,#fff_4%,rgba(255,255,255,.91)_35%,transparent_94%)] sm:bg-[linear-gradient(95deg,#fff_25%,rgba(255,255,255,.91)_39%,transparent_72%)]" />
                 <div className="absolute inset-y-0 left-0 w-[96%] max-w-[840px] bg-[linear-gradient(to_top,#fff_0%,rgba(255,255,255,.94)_25%,transparent_62%)] [mask-image:linear-gradient(to_right,black_68%,transparent)]" />
               </div>
@@ -488,11 +513,8 @@ export default function PequenoWorkspace({ storage, concept = false }) {
               <button type="button" ref={headerButton} aria-label="Edit project header"
                 aria-expanded={editingHeader} aria-controls={editingHeader ? "header-editor" : undefined}
                 onClick={() => setEditingHeader(open => !open)}
-                className="group absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff5b36]">
-                <span className="absolute bottom-14 right-4 lg:bottom-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 p-2 text-xs font-semibold text-slate-800 shadow-sm transition-opacity sm:right-6 sm:px-3 [@media(hover:hover)]:opacity-0 hover:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100">
-                  <Pencil size={14} /><span className="hidden sm:inline">{editingHeader ? "Close" : "Edit header"}</span>
-                </span>
-              </button>
+                className="absolute inset-0 cursor-default rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff5b36]"
+              />
             )}
             <div className="pointer-events-none relative flex flex-wrap items-center justify-between gap-4">
               <div className="min-w-0">
