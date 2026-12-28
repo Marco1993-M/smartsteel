@@ -1,7 +1,7 @@
 "use client"
 import { useState } from "react"
 import { briefFields } from "../../lib/pequenoConcept"
-import { choices, composeBrief, draftChanges } from "../../lib/smartBrief.mjs"
+import { choices, composeBrief, draftChanges, livingLayout } from "../../lib/smartBrief.mjs"
 
 const field =
   "mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-normal text-slate-900 focus:outline-[#ff5b36]"
@@ -13,6 +13,12 @@ export default function SmartBrief({ project, save, review }) {
   const draft = composeBrief(project)
   function change(key, value) {
     const smart = { ...s, [key]: value }
+    if (key === "livingLayout") {
+      smart.qualities = (s.qualities || []).filter((x) => x !== "Open plan")
+      if (value && [s.kitchens, s.dining, s.living].every((n) => n == null || n === "")) {
+        smart.kitchens = smart.dining = smart.living = 1
+      }
+    }
     if (key === "interior" && value.length > 1) {
       smart.interior =
         value.at(-1) === "To be confirmed" ? ["To be confirmed"] : value.filter((x) => x !== "To be confirmed")
@@ -29,18 +35,76 @@ export default function SmartBrief({ project, save, review }) {
     return (
       <label className="min-w-0 text-xs font-semibold" key={key}>
         {label}
-        <select
-          disabled={secondary && !s.style}
-          className={field + " disabled:bg-slate-50 disabled:text-slate-400"}
-          value={s[key] || ""}
-          onChange={(e) => change(key, e.target.value)}
-        >
-          <option value="">{secondary ? "None" : "Choose…"}</option>
-          {options.map((v) => (
-            <option key={v}>{v}</option>
-          ))}
-        </select>
+        <span className="relative block">
+          <select
+            disabled={secondary && !s.style}
+            className={
+              field +
+              " appearance-none cursor-pointer pr-9 hover:border-slate-400 disabled:cursor-default disabled:bg-slate-50 disabled:text-slate-400"
+            }
+            value={key === "livingLayout" ? livingLayout(s) : s[key] || ""}
+            onChange={(e) => change(key, e.target.value)}
+          >
+            <option value="">{secondary ? "None" : "Choose…"}</option>
+            {options.map((v) => (
+              <option key={v}>{v}</option>
+            ))}
+          </select>
+          <svg
+            aria-hidden="true"
+            className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-slate-500"
+            viewBox="0 0 16 16"
+          >
+            <path d="m4 6 4 4 4-4" stroke="currentColor" strokeWidth="1.6" fill="none" strokeLinecap="round" />
+          </svg>
+        </span>
       </label>
+    )
+  }
+  function counts(entries) {
+    return (
+      <div className="mt-3 grid grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] gap-2">
+        {entries.map(([key, label]) => {
+          const count = Number(s[key]) || 0
+          const step = (delta) => (
+            <button
+              type="button"
+              aria-label={(delta < 0 ? "Decrease " : "Increase ") + label}
+              disabled={delta < 0 && !count}
+              onClick={() => change(key, count + delta)}
+              className="size-9 shrink-0 rounded-lg text-lg text-slate-700 hover:bg-orange-50 hover:text-[#a13016] disabled:text-slate-300"
+            >
+              {delta < 0 ? "−" : "+"}
+            </button>
+          )
+          return (
+            <div
+              key={key}
+              className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50/60 p-2 focus-within:border-[#ff5b36]"
+            >
+              <label className="px-1 py-1 text-xs font-medium" htmlFor={"brief-" + key}>
+                {label}
+              </label>
+              <div className="mt-1 flex items-center rounded-lg bg-white ring-1 ring-slate-200">
+                {step(-1)}
+                <input
+                  id={"brief-" + key}
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  placeholder="—"
+                  className="h-9 min-w-0 flex-1 bg-transparent text-center text-sm font-semibold tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+                  value={s[key] ?? ""}
+                  onChange={(e) =>
+                    change(key, e.target.value === "" ? "" : Math.max(0, Math.floor(+e.target.value)))
+                  }
+                />
+                {step(1)}
+              </div>
+            </div>
+          )
+        })}
+      </div>
     )
   }
   function pills(key, title, options = choices[key]) {
@@ -81,14 +145,14 @@ export default function SmartBrief({ project, save, review }) {
           {select("land", s.site === "Still looking" ? "Preferred terrain" : "Terrain")}
           {[
             ["area", "Floor area (m²)"],
-            ["beds", "Bedrooms"],
-            ["baths", "Bathrooms"],
-            ["living", "Living areas"],
-            ["study", "Studies"],
-            ["garage", "Garage bays"],
             ["budget", "Build budget (R)"],
           ].map(([key, title]) => (
-            <label className="min-w-0 text-xs font-semibold" key={key}>
+            <label
+              className={
+                key === "budget" ? "col-span-full text-xs font-semibold" : "min-w-0 text-xs font-semibold"
+              }
+              key={key}
+            >
               {title}
               <input
                 className={field}
@@ -107,6 +171,24 @@ export default function SmartBrief({ project, save, review }) {
               />
             </label>
           ))}
+        </div>
+        <div className="mt-5 border-t border-slate-100 pt-4">
+          <h4 className="text-sm font-semibold">Rooms</h4>
+          {counts([
+            ["beds", "Bedrooms"],
+            ["baths", "Bathrooms"],
+            ["halfBaths", "Half baths (guest WCs)"],
+            ["study", "Studies"],
+            ["garage", "Garage bays"],
+          ])}
+        </div>
+        <div className="mt-5">
+          {select("livingLayout", "Living layout")}
+          {counts([
+            ["kitchens", "Kitchens"],
+            ["dining", "Dining rooms"],
+            ["living", "Living rooms"],
+          ])}
         </div>
         {pills("extras", "Additional spaces")}
         <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2">
