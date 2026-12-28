@@ -234,6 +234,15 @@ function bracketStencil(ridge, mirrored, code) {
   return map
 }
 
+// Shade the marks on the steel itself. A second plate inside the 2 mm web
+// competes for depth at normal viewing distances, especially on long spans.
+function shadeBracketMark(shader) {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <alphamap_fragment>",
+    "diffuseColor.rgb *= mix(vec3(0.04, 0.06, 0.08), vec3(1.0), texture2D(alphaMap, vAlphaMapUv).g);"
+  )
+}
+
 function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x, y, material }) {
   const code = "W" + String(width).padStart(2, "0")
   const { column, rafter } = ATLAS_PROFILES_BY_SPAN[width]
@@ -249,7 +258,7 @@ function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x
   useEffect(() => () => grain.dispose(), [grain])
   const stencil = useMemo(() => bracketStencil(ridge, mirrored, code), [ridge, mirrored, code])
   useEffect(() => () => stencil.dispose(), [stencil])
-  const { web, backing, folds, bolts, extrusion, face } = useMemo(() => {
+  const { web, folds, bolts, extrusion } = useMemo(() => {
     const profile = w08Profile(ridge, pitch)
     const shape = new Shape()
     profile.outline.forEach(([u, v], index) => index ? shape.lineTo(u, v) : shape.moveTo(u, v))
@@ -272,23 +281,23 @@ function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x
           .multiply(new Matrix4().makeRotationX(Math.PI/2)))
       }
     }
-    // A dark recess keeps the stencil legible against steel directly behind it.
-    const backing = width === 8 ? [] : web.map(matrix => matrix.clone().multiply(new Matrix4().makeTranslation(0, 0, 1)))
-    return { web, backing, folds, bolts, extrusion: [shape, { depth: 2, bevelEnabled: false }], face: [shape] }
-  }, [ridge, pitch, frames, x, y, mirrored, mm, ratio, webOffset, width])
+    return { web, folds, bolts, extrusion: [shape, { depth: 2, bevelEnabled: false }] }
+  }, [ridge, pitch, frames, x, y, mirrored, mm, ratio, webOffset])
   const finish = { color: material.color, metalness: material.metalness, roughness: 0.44, envMapIntensity: 1.2 }
   return (
     <>
       <FittingBatch matrices={web}>
         <extrudeGeometry args={extrusion} />
-        <meshStandardMaterial {...finish} map={grain} roughnessMap={grain} alphaMap={stencil} alphaTest={0.5} side={DoubleSide} />
+        <meshStandardMaterial
+          key={width === 8 ? "cutout" : "marked"}
+          {...finish}
+          map={grain}
+          roughnessMap={grain}
+          alphaMap={stencil}
+          side={DoubleSide}
+          {...(width === 8 ? { alphaTest: 0.5 } : { onBeforeCompile: shadeBracketMark })}
+        />
       </FittingBatch>
-      {backing.length > 0 && (
-        <FittingBatch matrices={backing} shadow>
-          <shapeGeometry args={face} />
-          <meshBasicMaterial color="#36444d" side={DoubleSide} />
-        </FittingBatch>
-      )}
       <FittingBatch matrices={folds}>
         <boxGeometry />
         <meshStandardMaterial {...finish} side={DoubleSide} />
@@ -1272,7 +1281,7 @@ export default function WarehouseBuilderScene(props) {
   const modelBounds = useMemo(() => [w + 0.6, modelHeight + 0.1, l + 0.6], [w, modelHeight, l])
   const frontPosition = useMemo(() => [0, orbitTarget[1], Math.max(4.4, l)], [orbitTarget, l])
   const cameraPosition = cameraView === "front" ? frontPosition : cameraPositions[cameraView]
-  const cameraOptions = useMemo(() => ({ position: cameraPosition, near: 0.005, fov: architecturalView ? 29 : 40 }), [cameraPosition, architecturalView])
+  const cameraOptions = useMemo(() => ({ position: cameraPosition, near: 0.1, fov: architecturalView ? 29 : 40 }), [cameraPosition, architecturalView])
   // Keep the nearest view at frame scale, including on longer buildings.
   const minDistance = Math.max(3.5, Math.hypot(w, l) * 0.65)
   const maxDistance = Math.max(8.5, Math.sqrt(w ** 2 + l ** 2) * 8)
