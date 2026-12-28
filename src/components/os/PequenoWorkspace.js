@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Archive,
   Pin,
+  Pencil,
   ArrowRight,
   Check,
   ChevronDown,
@@ -59,6 +60,12 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   }
   const [all, setAll] = useState([])
   const [id, setId] = useState("")
+  const [editingHeader, setEditingHeader] = useState(false)
+  const headerButton = useRef(null)
+  function closeHeader() {
+    setEditingHeader(false)
+    headerButton.current?.focus({ preventScroll: true })
+  }
   const [tab, setTab] = useState(concept ? "Design concept" : "Overview")
   const [modal, setModal] = useState("")
   const [archived, setArchived] = useState(false)
@@ -216,6 +223,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   const renders = images.filter((img) => img.url && (img.category || "Render") === "Render")
   const chosen = renders.find((img) => img.id === project.headerRenderId)
   const hero = chosen || renders[0]
+  const canEditHeader = hero && !missing.length && !project.archived
   const headerPosition = chosen || !project.headerRenderId ? project.headerPosition ?? defaultHeaderPosition : defaultHeaderPosition
   const docs = related.filter((r) => ["pdf", "quote"].includes(r.kind))
   const quotes = docs.filter((r) => r.kind === "quote")
@@ -244,6 +252,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
     return { kind: "event", id: crypto.randomUUID(), projectId: id, updated: Date.now(), label }
   }
   function toggleArchive() {
+    setEditingHeader(false)
     const archived = !project.archived
     store({ ...project, archived }, event(archived ? "Project archived" : "Project restored")).catch(() => {})
     setTab("Overview")
@@ -295,6 +304,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
     setSession((v) => v + 1)
     if (storage && nextId !== id)
       setAll((rows) => rows.map((r) => (r.id === nextId ? { ...r, visited: Date.now() } : r)))
+    setEditingHeader(false)
     setId(nextId)
     setTab(nextTab)
     setModal("")
@@ -338,6 +348,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
       await store(...(project && c === client ? [p] : [c, p]))
       setDirty(false)
       setRevision(null)
+      setEditingHeader(false)
       setId(p.id)
       setTab("Overview")
       setModal("")
@@ -462,74 +473,130 @@ export default function PequenoWorkspace({ storage, concept = false }) {
             {error}
           </p>
         )}
-        <div inert={busy} className={hero ? "relative isolate mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white px-4 pt-4 sm:px-6 sm:pt-5" : undefined}>
-          {hero && (
-            <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-              <div className="absolute inset-0 bg-cover sm:left-[24%]"
-                style={{ backgroundImage: 'url("' + hero.url + '")', backgroundPosition: `center ${headerPosition}%` }} />
-              <div className="absolute inset-0 bg-[linear-gradient(95deg,#fff_4%,rgba(255,255,255,.91)_35%,transparent_94%)] sm:bg-[linear-gradient(95deg,#fff_25%,rgba(255,255,255,.91)_39%,transparent_72%)]" />
-              <div className="absolute inset-0 bg-[linear-gradient(to_top,#fff_0%,rgba(255,255,255,.92)_25%,transparent_62%)]" />
-            </div>
-          )}
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0">
-              <h2 className="break-words text-3xl font-semibold tracking-tight">
-                {project.name || "Untitled project"}
-              </h2>
-              <p className="mt-1 text-slate-500">
-                {[project.location, project.floorArea && project.floorArea + " m²", project.status]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </p>
-            </div>
-            <div className="flex flex-wrap max-w-full gap-2">
-              <button
-                aria-label={client.pinned ? "Unpin client" : "Pin client"}
-                title={client.pinned ? "Unpin client" : "Pin client"}
-                aria-pressed={!!client.pinned}
-                className={button}
-                onClick={() => patch(client, { pinned: !client.pinned })}
-              >
-                <Pin size={16} fill={client.pinned ? "#ff5b36" : "none"} />
+        <div inert={busy} className={hero ? "mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white" : undefined}
+          onKeyDown={(e) => { if (editingHeader && e.key === "Escape") closeHeader() }}>
+          <div className={hero ? "relative isolate px-4 pt-4 sm:px-6 sm:pt-5" : undefined}>
+            {hero && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+                <div className="absolute inset-0 bg-cover sm:left-[24%]"
+                  style={{ backgroundImage: 'url("' + hero.url + '")', backgroundPosition: `center ${headerPosition}%` }} />
+                <div className="absolute inset-0 bg-[linear-gradient(95deg,#fff_4%,rgba(255,255,255,.91)_35%,transparent_94%)] sm:bg-[linear-gradient(95deg,#fff_25%,rgba(255,255,255,.91)_39%,transparent_72%)]" />
+                <div className="absolute inset-y-0 left-0 w-[96%] max-w-[840px] bg-[linear-gradient(to_top,#fff_0%,rgba(255,255,255,.94)_25%,transparent_62%)] [mask-image:linear-gradient(to_right,black_68%,transparent)]" />
+              </div>
+            )}
+            {canEditHeader && (
+              <button type="button" ref={headerButton} aria-label="Edit project header"
+                aria-expanded={editingHeader} aria-controls={editingHeader ? "header-editor" : undefined}
+                onClick={() => setEditingHeader(open => !open)}
+                className="group absolute inset-0 cursor-pointer rounded-2xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#ff5b36]">
+                <span className="absolute bottom-14 right-4 lg:bottom-3 inline-flex items-center gap-1.5 rounded-full bg-white/95 p-2 text-xs font-semibold text-slate-800 shadow-sm transition-opacity sm:right-6 sm:px-3 [@media(hover:hover)]:opacity-0 hover:opacity-100 group-hover:opacity-100 group-focus-visible:opacity-100">
+                  <Pencil size={14} /><span className="hidden sm:inline">{editingHeader ? "Close" : "Edit header"}</span>
+                </span>
               </button>
-              {owned.length > 1 && (
-                <select
-                  className={button + " min-w-0 max-w-56"}
-                  aria-label="Switch project"
-                  value={id}
-                  onChange={(e) => navigate(e.target.value, tab)}
+            )}
+            <div className="pointer-events-none relative flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="break-words text-3xl font-semibold tracking-tight">
+                  {project.name || "Untitled project"}
+                </h2>
+                <p className="mt-1 text-slate-500">
+                  {[project.location, project.floorArea && project.floorArea + " m²", project.status]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+              <div className="pointer-events-auto flex flex-wrap max-w-full gap-2">
+                <button
+                  aria-label={client.pinned ? "Unpin client" : "Pin client"}
+                  title={client.pinned ? "Unpin client" : "Pin client"}
+                  aria-pressed={!!client.pinned}
+                  className={button}
+                  onClick={() => patch(client, { pinned: !client.pinned })}
                 >
-                  {owned.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-              <button className={button + " shrink-0"} onClick={() => setModal("New project")}>
-                <Plus size={15} />
-                New project
-              </button>
+                  <Pin size={16} fill={client.pinned ? "#ff5b36" : "none"} />
+                </button>
+                {owned.length > 1 && (
+                  <select
+                    className={button + " min-w-0 max-w-56"}
+                    aria-label="Switch project"
+                    value={id}
+                    onChange={(e) => navigate(e.target.value, tab)}
+                  >
+                    {owned.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button className={button + " shrink-0"} onClick={() => setModal("New project")}>
+                  <Plus size={15} />
+                  New project
+                </button>
+              </div>
             </div>
+            <nav
+              className={"relative mt-5 flex gap-5 overflow-x-auto sm:gap-8 " + (hero ? "w-fit max-w-full max-lg:rounded-tr-xl max-lg:bg-white/85 max-lg:pr-3" : "mb-6 border-b border-slate-200")}
+              aria-label="Project"
+            >
+              {(project.archived ? ["Overview", "Documents"] : tabs).map((t) => (
+                <button
+                  key={t}
+                  aria-current={t === tab ? "page" : undefined}
+                  onClick={() => t !== tab && navigate(id, t)}
+                  className={
+                    "whitespace-nowrap border-b-2 py-3 font-semibold " +
+                    (tab === t ? "border-[#ff5b36]" : "border-transparent text-slate-600 hover:text-slate-950")
+                  }
+                >
+                  {t}
+                </button>
+              ))}
+            </nav>
           </div>
-          <nav
-            className={"mt-5 flex gap-5 overflow-x-auto sm:gap-8 " + (hero ? "" : "mb-6 border-b border-slate-200")}
-            aria-label="Project"
-          >
-            {(project.archived ? ["Overview", "Documents"] : tabs).map((t) => (
-              <button
-                key={t}
-                aria-current={t === tab ? "page" : undefined}
-                onClick={() => t !== tab && navigate(id, t)}
-                className={
-                  "whitespace-nowrap border-b-2 py-3 font-semibold " +
-                  (tab === t ? "border-[#ff5b36]" : "border-transparent text-slate-600 hover:text-slate-950")
-                }
+        {editingHeader && canEditHeader && (
+          <section id="header-editor" aria-label="Project header settings"
+            className="grid items-center gap-3 border-t border-slate-100 px-4 py-3 sm:px-6 md:grid-cols-[1fr_1fr_auto] md:gap-6">
+            <label className="min-w-0 text-sm font-semibold">
+              Header render
+              <select
+                className={input + " w-full bg-white"}
+                disabled={busy}
+                value={chosen?.id || ""}
+                onChange={(e) => patch(project, {
+                  headerRenderId: e.target.value,
+                  headerPosition: defaultHeaderPosition,
+                })}
               >
-                {t}
-              </button>
-            ))}
-          </nav>
+                <option value="">Automatic · First render</option>
+                {renders.map((img, index) => (
+                  <option key={img.id} value={img.id}>{index + 1} · {img.name}</option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <div className="flex items-center justify-between text-sm font-semibold">
+                <label htmlFor="header-position">Vertical position</label>
+                <button type="button" className="text-xs text-slate-600 hover:underline disabled:opacity-40"
+                  disabled={busy || headerPosition === defaultHeaderPosition}
+                  onClick={() => patch(project, { headerPosition: defaultHeaderPosition })}>
+                  Reset position
+                </button>
+              </div>
+              <div className="mt-1 flex items-center gap-3 text-xs text-slate-600">
+                Top
+                <input id="header-position" className="h-10 min-w-0 flex-1 cursor-pointer accent-[#ff5b36]"
+                  type="range" min="0" max="100" value={headerPosition} disabled={busy}
+                  onChange={(e) => patch(project, { headerRenderId: chosen?.id || "", headerPosition: Number(e.target.value) })} />
+                Bottom
+              </div>
+            </div>
+            <button type="button" onClick={closeHeader}
+              className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl bg-slate-950 px-4 text-sm font-semibold text-white hover:bg-slate-800">
+              <Check size={16} /> Done
+            </button>
+          </section>
+        )}
         </div>
         {project.archived && (
           <div className={card + " mb-5 flex items-center justify-between"}>
@@ -701,44 +768,6 @@ export default function PequenoWorkspace({ storage, concept = false }) {
             save={(changes) => patch(project, changes)}
             review={() => navigate(id, "Design concept")}
           />
-        )}
-        {tab === "Media" && !missing.length && hero && (
-          <section className={card + " mb-5 grid items-center gap-4 md:grid-cols-2 md:gap-8"}>
-            <label className="min-w-0 text-sm font-semibold">
-              Project header
-              <select
-                className={input}
-                disabled={busy}
-                value={chosen?.id || ""}
-                onChange={(e) => patch(project, {
-                  headerRenderId: e.target.value,
-                  headerPosition: defaultHeaderPosition,
-                })}
-              >
-                <option value="">Automatic · First render</option>
-                {renders.map((img, index) => (
-                  <option key={img.id} value={img.id}>{index + 1} · {img.name}</option>
-                ))}
-              </select>
-            </label>
-            <div>
-              <div className="flex items-center justify-between text-sm font-semibold">
-                <label htmlFor="header-position">Vertical position</label>
-                <button type="button" className="text-xs text-slate-600 hover:underline disabled:opacity-40"
-                  disabled={busy || headerPosition === defaultHeaderPosition}
-                  onClick={() => patch(project, { headerPosition: defaultHeaderPosition })}>
-                  Reset position
-                </button>
-              </div>
-              <div className="mt-1 flex items-center gap-3 text-xs text-slate-600">
-                Top
-                <input id="header-position" className="h-10 min-w-0 flex-1 cursor-pointer accent-[#ff5b36]"
-                  type="range" min="0" max="100" value={headerPosition} disabled={busy}
-                  onChange={(e) => patch(project, { headerRenderId: chosen?.id || "", headerPosition: Number(e.target.value) })} />
-                Bottom
-              </div>
-            </div>
-          </section>
         )}
         {!missing.length && (tab === "Design concept" || tab === "Media") && (
           <ConceptEditor
