@@ -11,6 +11,10 @@ export default function SmartBrief({ project, save, review }) {
   const [editing, setEditing] = useState(false)
   const s = project.smart || {}
   const draft = composeBrief(project)
+  function updateBrief(inputs) {
+    const next = { ...project, ...inputs }
+    save({ ...inputs, ...draftChanges(next, composeBrief(next)) })
+  }
   function change(key, value) {
     const smart = { ...s, [key]: value }
     if (key === "livingLayout") {
@@ -24,11 +28,10 @@ export default function SmartBrief({ project, save, review }) {
         value.at(-1) === "To be confirmed" ? ["To be confirmed"] : value.filter((x) => x !== "To be confirmed")
     }
     if (key === "style" && (!value || value === smart.influence)) delete smart.influence
-    save({ smart })
+    updateBrief({ smart })
   }
   const changes = draftChanges(project, draft)
   const pending = briefFields.some(([k]) => k in changes && (project[k] || "") !== changes[k])
-  const hasText = briefFields.some(([k]) => project[k]?.trim())
   function select(key, label) {
     const secondary = key === "influence"
     const options = secondary ? choices.style.filter((v) => v !== s.style) : choices[key]
@@ -165,7 +168,7 @@ export default function SmartBrief({ project, save, review }) {
                     e.target.value === ""
                       ? ""
                       : Math.max(0, key === "area" ? +e.target.value : Math.floor(+e.target.value))
-                  if (key === "area") save({ floorArea: value })
+                  if (key === "area") updateBrief({ floorArea: value })
                   else change(key, value)
                 }}
               />
@@ -222,22 +225,9 @@ export default function SmartBrief({ project, save, review }) {
         </p>
       </section>
       <section id="smart-draft" className={card + " lg:sticky lg:top-4 lg:max-h-[90vh] lg:overflow-auto"}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-lg font-semibold">Client brief</h3>
-          <button
-            disabled={!pending}
-            className="rounded-xl bg-[#ff5b36] px-4 py-2.5 font-semibold text-slate-950 disabled:bg-slate-100 disabled:text-slate-500"
-            onClick={() => save(changes)}
-          >
-            {hasText ? "Update brief" : "Generate brief"}
-          </button>
-        </div>
-        <p className="my-4 text-xs leading-5 text-slate-500" role="status">
-          {pending
-            ? "Edit the draft now or generate it as written. Updates keep your edits."
-            : hasText
-              ? "Edit any paragraph below. Your changes save automatically."
-              : "Choose a few details to get started, or write your own brief."}
+        <h3 className="text-lg font-semibold">Client brief</h3>
+        <p className="my-4 text-xs leading-5 text-slate-500">
+          The brief updates as you make selections. Any paragraph you edit keeps your wording.
         </p>
         {briefFields.map(([key, title, hint, optional]) => {
           const value = project[key] || ""
@@ -304,7 +294,7 @@ export default function SmartBrief({ project, save, review }) {
               review()
             }}
           >
-            {pending ? "Apply & review PDF →" : "Review client PDF →"}
+            Review client PDF →
           </button>
         </div>
       </section>
