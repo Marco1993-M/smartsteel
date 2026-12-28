@@ -1,12 +1,14 @@
 "use client"
 
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js"
+import { DepthTexture, HalfFloatType, ShaderMaterial, Vector2, Vector4, WebGLRenderTarget } from "three"
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js"
 import { Canvas, useFrame, useThree } from "@react-three/fiber"
 import { ContactShadows, OrbitControls } from "@react-three/drei"
 import { RotateCw } from "lucide-react"
 import { useReducedMotion } from "framer-motion"
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react"
-import { CanvasTexture, DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, LinearMipmapLinearFilter, PMREMGenerator, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
+import { Float32BufferAttribute, BoxGeometry, Mesh, MeshBasicMaterial, CanvasTexture, DataTexture, DoubleSide, ExtrudeGeometry, LinearFilter, LinearMipmapLinearFilter, PMREMGenerator, Matrix4, Path, Quaternion, RepeatWrapping, Shape, Vector3 } from "three"
 import { ATLAS_W06_PROFILES } from "../../lib/atlasW06Geometry"
 import { ATLAS_W08_PROFILES } from "../../lib/atlasW08Geometry"
 import { ATLAS_W10_PROFILES } from "../../lib/atlasW10Geometry"
@@ -85,7 +87,33 @@ function createLippedChannelGeometry(profile, length, scale) {
   })
   geometry.translate(0, 0, -length / 2)
   geometry.computeVertexNormals()
+  // A fixed, local occlusion profile avoids screen-space noise on thin steel.
+  // Store the signed length coordinate so the end falloff interpolates correctly.
+  const { position, normal } = geometry.attributes
+  const occlusion = new Float32Array(position.count * 3)
+  for (let i = 0; i < position.count; i++) {
+    const u = position.getX(i) / halfFlange
+    const v = position.getY(i) / halfWeb
+    const inward = Math.max(0, Math.min(1, -u * normal.getX(i) - v * normal.getY(i)))
+    occlusion[3*i] = position.getZ(i) / length
+    occlusion[3*i+1] = length / web
+    occlusion[3*i+2] = inward
+  }
+  geometry.setAttribute("channelAO", new Float32BufferAttribute(occlusion, 3))
   return geometry
+}
+
+function channelOcclusion(shader) {
+  shader.vertexShader = "attribute vec3 channelAO; varying vec3 vChannelAO;\n" +
+    shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+      vChannelAO = channelAO;`)
+  shader.fragmentShader = "varying vec3 vChannelAO;\n" +
+    shader.fragmentShader.replace("#include <aomap_fragment>", `#include <aomap_fragment>
+      float endDistance = (0.5 - abs(vChannelAO.x)) * vChannelAO.y;
+      float joint = 1.0 - smoothstep(0.0, 1.6, endDistance);
+      float visibility = (1.0 - 0.22 * vChannelAO.z) * (1.0 - 0.28 * joint);
+      reflectedLight.indirectDiffuse *= visibility;
+      reflectedLight.indirectSpecular *= visibility;`)
 }
 
 function LippedChannelMember({
@@ -105,19 +133,19 @@ function LippedChannelMember({
 
   if (!backToBack) {
     return (
-      <mesh geometry={geometry} rotation={rotation} castShadow>
-        <meshPhysicalMaterial {...materialProps} side={DoubleSide} />
+      <mesh geometry={geometry} rotation={rotation} castShadow receiveShadow>
+        <meshPhysicalMaterial {...materialProps} side={DoubleSide} onBeforeCompile={channelOcclusion} />
       </mesh>
     )
   }
 
   return (
     <group rotation={rotation}>
-      <mesh geometry={geometry} position={[pairOffset, 0, 0]} castShadow>
-        <meshPhysicalMaterial {...materialProps} side={DoubleSide} />
+      <mesh geometry={geometry} position={[pairOffset, 0, 0]} castShadow receiveShadow>
+        <meshPhysicalMaterial {...materialProps} side={DoubleSide} onBeforeCompile={channelOcclusion} />
       </mesh>
-      <mesh geometry={geometry} position={[-pairOffset, 0, 0]} scale={[-1, 1, 1]} castShadow>
-        <meshPhysicalMaterial {...materialProps} side={DoubleSide} />
+      <mesh geometry={geometry} position={[-pairOffset, 0, 0]} scale={[-1, 1, 1]} castShadow receiveShadow>
+        <meshPhysicalMaterial {...materialProps} side={DoubleSide} onBeforeCompile={channelOcclusion} />
       </mesh>
     </group>
   )
@@ -243,19 +271,23 @@ function shadeBracketMark(shader) {
   )
 }
 
-function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x, y, material }) {
+function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x, y, material, zam }) {
   const code = "W" + String(width).padStart(2, "0")
   const { column, rafter } = ATLAS_PROFILES_BY_SPAN[width]
   const ratio = (ridge ? rafter.webMm : Math.max(column.webMm, rafter.webMm)) / 200
   const mm = SCENE_SCALE / 1000
   // Clear the paired W15 channels and the transverse W12 ridge member.
   const webOffset = width === 8 ? -W08_HALF_PLATE_MM : width === 15 ? 137 : ridge && width === 12 ? 63 : -rafter.flangeMm / 2 - 3
-  const grain = useMemo(() => {
-    const texture = material.map.clone()
-    texture.repeat.multiplyScalar(mm)
-    return texture
-  }, [material.map, mm])
-  useEffect(() => () => grain.dispose(), [grain])
+  // Bracket UVs are millimetres, whereas the channels use scene units.
+  const surface = useMemo(() => {
+    const scaled = (source) => {
+      const texture = source.clone()
+      texture.repeat.multiplyScalar(zam ? mm * 0.53 : mm)
+      return texture
+    }
+    return { map: scaled(material.map), roughnessMap: scaled(material.roughnessMap), normalMap: scaled(material.normalMap) }
+  }, [material.map, material.roughnessMap, material.normalMap, mm, zam])
+  useEffect(() => () => Object.values(surface).forEach(texture => texture.dispose()), [surface])
   const stencil = useMemo(() => bracketStencil(ridge, mirrored, code), [ridge, mirrored, code])
   useEffect(() => () => stencil.dispose(), [stencil])
   const { web, folds, bolts, extrusion } = useMemo(() => {
@@ -283,7 +315,7 @@ function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x
     }
     return { web, folds, bolts, extrusion: [shape, { depth: 2, bevelEnabled: false }] }
   }, [ridge, pitch, frames, x, y, mirrored, mm, ratio, webOffset])
-  const finish = { color: material.color, metalness: material.metalness, roughness: 0.44, envMapIntensity: 1.2 }
+  const finish = { color: material.color, metalness: material.metalness, roughness: material.roughness, envMapIntensity: material.envMapIntensity }
   return (
     <>
       <FittingBatch matrices={web}>
@@ -291,8 +323,7 @@ function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x
         <meshStandardMaterial
           key={width === 8 ? "cutout" : "marked"}
           {...finish}
-          map={grain}
-          roughnessMap={grain}
+          {...surface}
           alphaMap={stencil}
           side={DoubleSide}
           {...(width === 8 ? { alphaTest: 0.5 } : { onBeforeCompile: shadeBracketMark })}
@@ -304,15 +335,19 @@ function AtlasBracket({ width, ridge = false, mirrored = false, pitch, frames, x
       </FittingBatch>
       <FittingBatch matrices={bolts}>
         <cylinderGeometry args={[10, 10, 9, 6]} />
-        <meshStandardMaterial color="#8c969d" metalness={0.7} roughness={0.32} side={DoubleSide} />
+        <meshStandardMaterial color={zam ? "#d5dadd" : "#8c969d"} metalness={zam ? 0.88 : 0.7} roughness={zam ? 0.24 : 0.32} side={DoubleSide} />
       </FittingBatch>
     </>
   )
 }
 
-function createSteelSurfaceMap(finish) {
+function createSteelSurfaceMaps(finish) {
   const size = 128
   const data = new Uint8Array(size * size * 4)
+  const roughness = new Uint8Array(data.length)
+  const normals = new Uint8Array(data.length)
+  const galv = finish === "Galv"
+  const satin = finish === "ZAM"
   const crystals = Array.from({ length: 54 }, (_, index) => {
     const seed = Math.sin((index + 1) * 91.731) * 43758.5453
     const nextSeed = Math.sin((index + 1) * 47.219) * 24634.6345
@@ -348,9 +383,18 @@ function createSteelSurfaceMap(finish) {
       const fineVariation = Math.sin(x * 1.91 + y * 2.37) * 2.5
       const grain = Math.sin(x * 12.7 + y * 8.1) * 5 + fineVariation
       const spangle = crystalTone - 135 + edgeHighlight
-      const value = Math.min(255, Math.round(214 + grain + (
-        finish === "Galv" ? spangle * 0.55 : finish === "ZAM" ? spangle * 0.23 : Math.sin(x * 1.7) * 6
-      )))
+      const value = Math.round(220 + grain * 0.45 + (galv ? spangle * 0.29 : satin ? spangle * 0.34 : 0))
+      // Each zinc facet reflects in a slightly different direction. Keep the
+      // colour much quieter than the specular variation, especially on ZAM.
+      const angle = crystalTone * 2.4
+      const tilt = galv ? 8 : satin ? 5 : 1
+      const brush = Math.sin(x * Math.PI * 0.5)
+      const r = 202 + (galv ? Math.sin(angle) * 24 : satin ? Math.sin(angle) * 15 + brush * 4 : brush * 7) + grain
+      roughness.fill(r, index, index + 3)
+      roughness[index + 3] = 255
+      normals[index] = Math.round(127.5 + tilt * Math.cos(angle) + grain * 0.35)
+      normals[index + 1] = Math.round(127.5 + tilt * Math.sin(angle) + brush * 2)
+      normals[index + 2] = normals[index + 3] = 255
       data[index] = value
       data[index + 1] = value
       data[index + 2] = value
@@ -358,24 +402,36 @@ function createSteelSurfaceMap(finish) {
     }
   }
 
-  const texture = new DataTexture(data, size, size)
-  texture.wrapS = RepeatWrapping
-  texture.wrapT = RepeatWrapping
-  // Channel UVs use scene units. Keep the zinc grain fine at close range.
-  const repeat = finish === "Galv" ? 55 : 79
-  texture.repeat.set(repeat, repeat)
-  texture.generateMipmaps = true
-  texture.minFilter = LinearMipmapLinearFilter
-  texture.anisotropy = 4
-  texture.magFilter = LinearFilter
-  texture.needsUpdate = true
-  return texture
+  const tile = (pixels) => {
+    const texture = new DataTexture(pixels, size, size)
+    texture.wrapS = texture.wrapT = RepeatWrapping
+    const repeat = galv ? 55 : satin ? 63 : 79
+    texture.repeat.set(repeat, repeat)
+    texture.generateMipmaps = true
+    texture.minFilter = LinearMipmapLinearFilter
+    texture.anisotropy = 4
+    texture.magFilter = LinearFilter
+    texture.needsUpdate = true
+    return texture
+  }
+  return { map: tile(data), roughnessMap: tile(roughness), normalMap: tile(normals) }
 }
 
 function StudioLighting() {
   const { gl, scene } = useThree()
-  useEffect(() => {
+  // Bind the reflection environment before the first visible WebGL frame.
+  useLayoutEffect(() => {
     const room = new RoomEnvironment()
+    // Reflection-only softboxes, baked once. Nothing is added to the visible scene.
+    const strip = (x, y, z, w, h, d, power) => {
+      const panel = new Mesh(new BoxGeometry(w, h, d), new MeshBasicMaterial())
+      panel.material.color.setRGB(power * 0.94, power * 0.98, power)
+      panel.position.set(x, y, z)
+      room.add(panel)
+    }
+    strip(-9, 4, 1, 0.1, 1.6, 14, 5)
+    strip(8, 3, -2, 0.1, 8, 1.5, 4)
+    strip(0, 10, -6, 16, 0.1, 2, 4)
     const generator = new PMREMGenerator(gl)
     const reflection = generator.fromScene(room, 0.04, 0.1, 100, { size: 128 })
     room.dispose()
@@ -383,7 +439,7 @@ function StudioLighting() {
     const previous = scene.environment
     const intensity = scene.environmentIntensity
     scene.environment = reflection.texture
-    scene.environmentIntensity = 0.64
+    scene.environmentIntensity = 0.32
     return () => {
       scene.environment = previous
       scene.environmentIntensity = intensity
@@ -518,9 +574,111 @@ function createWallShape({ span, height, garagePositions, pedestrianPositions, g
   return shape
 }
 
+// One depth-aware pass, mounted only in the interactive architectural exterior. Sample the depth
+// already produced by the colour render rather than drawing the frame twice.
+function PresentationLens({ centre, bounds }) {
+  const { gl, size, viewport } = useThree()
+  const lens = useMemo(() => {
+    if (!gl.extensions.has("EXT_color_buffer_float")) return null
+    const target = new WebGLRenderTarget(1, 1, {
+      type: HalfFloatType,
+      samples: Math.min(4, gl.capabilities.maxSamples),
+      depthTexture: new DepthTexture(1, 1),
+    })
+    const material = new ShaderMaterial({
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        photo: { value: target.texture },
+        depths: { value: target.depthTexture },
+        pixel: { value: new Vector2() },
+        lensRange: { value: new Vector4() },
+      },
+      vertexShader: `
+        varying vec2 coord;
+        void main() {
+          coord = uv;
+          gl_Position = vec4(position.xy, 0., 1.);
+        }`,
+      fragmentShader: `
+        uniform sampler2D photo, depths;
+        uniform vec2 pixel;
+        uniform vec4 lensRange;
+        varying vec2 coord;
+        void main() {
+          float d = texture2D(depths, coord).x;
+          float z = lensRange.x * lensRange.y / mix(lensRange.y, lensRange.x, d);
+          float blur = smoothstep(lensRange.z, lensRange.w, z);
+          vec3 col = texture2D(photo, coord).rgb;
+          if (d < 1.0 && blur > 0.015) {
+            vec2 r = pixel * blur;
+            vec3 sum = col * 2.;
+            for (int i = 0; i < 8; i++) {
+              float a = float(i) * 0.78539816;
+              sum += texture2D(photo, coord + vec2(cos(a),sin(a))*r).rgb;
+            }
+            col = sum * 0.1;
+          }
+          gl_FragColor = vec4(col, 1.);
+          if (d < 1.0) {
+            #include <tonemapping_fragment>
+          }
+          #include <colorspace_fragment>
+        }`,
+    })
+    return { target, material, quad: new FullScreenQuad(material), direction: new Vector3() }
+  }, [gl])
+  useLayoutEffect(() => {
+    if (!lens) return
+    const ratio = Math.min(viewport.dpr, 1.5)
+    lens.target.setSize(Math.max(1, Math.round(size.width * ratio)), Math.max(1, Math.round(size.height * ratio)))
+    const radius = Math.min(1.2, size.width / 560)
+    lens.material.uniforms.pixel.value.set(radius / size.width, radius / size.height)
+  }, [lens, size.width, size.height, viewport.dpr])
+  useEffect(() => () => {
+    lens?.target.dispose()
+    lens?.material.dispose()
+    lens?.quad.dispose()
+  }, [lens])
+  useFrame(({ scene, camera }) => {
+    if (!lens) return gl.render(scene, camera)
+    const axis = camera.getWorldDirection(lens.direction)
+    const { x, y, z } = axis
+    const depth = Math.abs(x) * bounds[0] + Math.abs(y) * bounds[1] + Math.abs(z) * bounds[2]
+    const middle = x * centre[0] + y * centre[1] + z * centre[2] - axis.dot(camera.position)
+    lens.material.uniforms.lensRange.value.set(camera.near, camera.far, middle - depth * 0.22, middle + depth * 0.5)
+    const previous = gl.getRenderTarget()
+    gl.setRenderTarget(lens.target)
+    gl.render(scene, camera)
+    gl.setRenderTarget(previous)
+    lens.quad.render(gl)
+  }, 1)
+  return null
+}
+
+// Measure depth along the viewing axis so zoom and pan do not wash out the
+// whole frame. The first fifth stays clear, with a gentler falloff on short spans.
+function AtmosphericPerspective({ centre, bounds }) {
+  const fog = useRef(null)
+  const direction = useMemo(() => new Vector3(), [])
+  useFrame(({ camera }) => {
+    if (!fog.current) return
+    camera.getWorldDirection(direction)
+    const { x, y, z } = direction
+    const depth = Math.abs(x) * bounds[0] + Math.abs(y) * bounds[1] + Math.abs(z) * bounds[2]
+    const middle = x * centre[0] + y * centre[1] + z * centre[2] - direction.dot(camera.position)
+    const near = Math.max(0, middle - 0.3 * depth)
+    const reach = Math.min(1, depth / (80 * SCENE_SCALE))
+    fog.current.near = near
+    fog.current.far = near + depth * (3.8 - 1.75 * reach)
+  })
+  return <fog ref={fog} attach="fog" args={["#edf3f8", 1, 100]} />
+}
+
 function CameraRig({ architecturalView, position, target, bounds, controlsRef, manualCameraRef, fitRequest }) {
   const { camera, size } = useThree()
   const movingRef = useRef(true)
+  const firstFrame = useRef(true)
   const destination = useMemo(() => {
     const centre = new Vector3(...target)
     const direction = new Vector3(...position).sub(centre).normalize()
@@ -552,6 +710,16 @@ function CameraRig({ architecturalView, position, target, bounds, controlsRef, m
   }, [destination, targetDestination, manualCameraRef, fitRequest])
 
   useFrame(() => {
+    // Start at the fitted view. Only animate subsequent changes.
+    if (firstFrame.current) {
+      firstFrame.current = false
+      camera.position.copy(destination)
+      camera.lookAt(targetDestination)
+      controlsRef.current?.target.copy(targetDestination)
+      controlsRef.current?.update()
+      movingRef.current = false
+      return
+    }
     if (!movingRef.current || manualCameraRef.current) return
     camera.position.lerp(destination, 0.09)
     controlsRef.current?.target.lerp(targetDestination, 0.09)
@@ -640,8 +808,11 @@ function AtlasFootings({ frames, bracedBays, width, height, column }) {
   const shade = useMemo(() => {
     const pixels = new Uint8Array(64 * 64 * 4)
     for (let i = 0; i < 4096; i++) {
-      const d = Math.max(Math.abs(i % 64 - 31.5), Math.abs(Math.floor(i / 64) - 31.5))
-      pixels[i * 4 + 3] = Math.min(85, (32 - d) ** 2 * 1.5)
+      // Tight edge at the plate with a wider, soft penumbra on the slab.
+      const dx = Math.max(0, Math.abs(i % 64 - 31.5) - 10)
+      const dy = Math.max(0, Math.abs(Math.floor(i / 64) - 31.5) - 10)
+      const distance = Math.hypot(dx, dy)
+      pixels[i * 4 + 3] = Math.round(85 * Math.exp(-distance / 2) + 62 * Math.exp(-distance * distance / 85))
     }
     const map = new DataTexture(pixels, 64, 64)
     map.magFilter = LinearFilter
@@ -653,8 +824,8 @@ function AtlasFootings({ frames, bracedBays, width, height, column }) {
   return (
     <>
       <FittingBatch matrices={fittings.contacts} shadow>
-        <planeGeometry args={[plateWidth * mm * 1.3, plateDepth * mm * 2.6]} />
-        <meshBasicMaterial map={shade} transparent depthWrite={false} />
+        <planeGeometry args={[plateWidth * mm * 3.2, plateDepth * mm * 6.4]} />
+        <meshBasicMaterial map={shade} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-1} />
       </FittingBatch>
       <FittingBatch matrices={fittings.plates}>
         <boxGeometry args={[plateWidth * mm, BASE_MM * mm, plateDepth * mm]} />
@@ -732,6 +903,7 @@ function WarehouseMesh({
     : [0.08, 0.5, 0.92]
   const selectedSteelFinish = steelFinish || (isAtlas ? "ZAM" : "Mild")
   const isMildSteel = selectedSteelFinish === "Mild"
+  const isZam = selectedSteelFinish === "ZAM"
   const isGalvanisedSteel = selectedSteelFinish === "Galv"
   const baySpacing = isAtlas ? 4 : 2.5
   const frameCount = Math.max(2, Math.round(length / baySpacing) + 1)
@@ -810,7 +982,7 @@ function WarehouseMesh({
   const selectedSheetingColor = WAREHOUSE_SHEETING_COLORS.find((option) => option.value === sheetingColor)
   const roofColor = selectedSheetingColor?.hex || (isAtlas ? "#6689a3" : "#b91c1c")
   const wallColor = roofColor
-  const steelColor = isMildSteel ? "#626669" : isGalvanisedSteel ? "#c1c4c1" : "#ced1d1"
+  const steelColor = isMildSteel ? "#626669" : isGalvanisedSteel ? "#c1c4c1" : isZam ? "#adbdca" : "#ced1d1"
   const roofHalfSpan = Math.sqrt((w / 2) ** 2 + ridgeRise ** 2)
   const detailed = isAtlas && Object.hasOwn(ATLAS_PROFILES_BY_SPAN, width)
   const halfWeb = atlasProfiles.rafter.webMm * scale / 2000
@@ -887,10 +1059,10 @@ function WarehouseMesh({
     return [fold, { depth: capLength, bevelEnabled: false }]
   }, [capLength, flashingLeg, ridgeThickness, roofAngle])
   const cornerFlashingHeight = h + roofSheetOffset
-  const steelSurfaceMap = useMemo(() => createSteelSurfaceMap(selectedSteelFinish), [selectedSteelFinish])
+  const steelMaps = useMemo(() => createSteelSurfaceMaps(selectedSteelFinish), [selectedSteelFinish])
   const sheetingSurfaceMaps = useMemo(() => createSheetingProfileMaps(cladding, l + roofEndExtension), [cladding, l, roofEndExtension])
 
-  useEffect(() => () => steelSurfaceMap.dispose(), [steelSurfaceMap])
+  useEffect(() => () => Object.values(steelMaps).forEach(texture => texture.dispose()), [steelMaps])
   useEffect(() => () => {
     sheetingSurfaceMaps.wallRelief.dispose()
     sheetingSurfaceMaps.roofRelief.dispose()
@@ -908,14 +1080,16 @@ function WarehouseMesh({
 
   const frameMaterialProps = {
     color: steelColor,
-    envMapIntensity: isMildSteel ? 1 : 1.25,
-    map: steelSurfaceMap,
-    metalness: isMildSteel ? 0.52 : isGalvanisedSteel ? 0.66 : 0.69,
-    roughness: isMildSteel ? 0.78 : isGalvanisedSteel ? 0.58 : 0.48,
-    roughnessMap: steelSurfaceMap,
-    bumpMap: steelSurfaceMap,
-    bumpScale: isGalvanisedSteel ? 0.000012 : 0.000004,
+    ...steelMaps,
+    envMapIntensity: isMildSteel ? 0.88 : 1.05,
+    metalness: isMildSteel ? 0.56 : isGalvanisedSteel ? 0.84 : 0.79,
+    roughness: isMildSteel ? 0.85 : isGalvanisedSteel ? 0.49 : isZam ? 0.61 : 0.56,
   }
+
+  // The folded plate reads slightly deeper and coarser than the rolled channel.
+  const bracketMaterial = isZam
+    ? { ...frameMaterialProps, color: "#9eacb6", roughness: 0.66 }
+    : frameMaterialProps
 
   // Box UVs span the whole brace, unlike the extruded channel faces.
   const braceMaterialProps = {
@@ -925,15 +1099,16 @@ function WarehouseMesh({
     roughness: frameMaterialProps.roughness * 0.86,
   }
 
+  const bareSheet = selectedSheetingColor?.finish === "galvanised"
   const roofMaterialProps = {
     color: roofColor,
     map: isAtlas ? sheetingSurfaceMaps.roofRelief : undefined,
-    metalness: 0.44,
-    roughness: 0.42,
+    metalness: bareSheet ? 0.78 : 0.12,
+    roughness: bareSheet ? 0.54 : 0.63,
     bumpMap: isAtlas ? sheetingSurfaceMaps.roofBumpMap : undefined,
     bumpScale: isAtlas ? sheetingSurfaceMaps.bumpScale : 0,
     roughnessMap: isAtlas ? sheetingSurfaceMaps.roofRoughnessMap : undefined,
-    clearcoat: 0.18,
+    clearcoat: bareSheet ? 0 : 0.24,
     clearcoatRoughness: 0.4,
   }
 
@@ -955,9 +1130,9 @@ function WarehouseMesh({
 
   const ridgeMaterialProps = {
     color: roofColor,
-    metalness: 0.4,
-    roughness: 0.44,
-    clearcoat: 0.16,
+    metalness: roofMaterialProps.metalness,
+    roughness: bareSheet ? 0.39 : 0.45,
+    clearcoat: roofMaterialProps.clearcoat,
     clearcoatRoughness: 0.38,
   }
 
@@ -970,10 +1145,10 @@ function WarehouseMesh({
 
       {isAtlas && <AtlasFootings frames={framePositions} bracedBays={bracedBayIndices} width={w} height={h} column={atlasProfiles.column} />}
       {detailed && <>
-        <AtlasBracket width={Number(width)} ridge pitch={roofAngle} frames={framePositions} x={0} y={h + ridgeRise + halfWeb / Math.cos(roofAngle)} material={frameMaterialProps} />
+        <AtlasBracket width={Number(width)} ridge pitch={roofAngle} frames={framePositions} x={0} y={h + ridgeRise + halfWeb / Math.cos(roofAngle)} material={bracketMaterial} zam={isZam} />
         {[-1, 1].map(side => (
           <AtlasBracket width={Number(width)} key={side} mirrored={side === 1} pitch={roofAngle} frames={framePositions}
-            x={side * (w / 2 + halfPost + (w08 ? 0.001 * scale : 0))} y={h + (halfWeb - halfPost * Math.sin(roofAngle)) / Math.cos(roofAngle)} material={frameMaterialProps} />
+            x={side * (w / 2 + halfPost + (w08 ? 0.001 * scale : 0))} y={h + (halfWeb - halfPost * Math.sin(roofAngle)) / Math.cos(roofAngle)} material={bracketMaterial} zam={isZam} />
         ))}
       </>}
       {framePositions.map((z) => (
@@ -1345,15 +1520,15 @@ export default function WarehouseBuilderScene(props) {
       >
         <color attach="background" args={["#edf3f8"]} />
         <StudioLighting />
-        <hemisphereLight args={["#e1efff", "#c2b8ac", 0.57]} />
+        <hemisphereLight args={["#e6f1ff", "#d1c7b9", 0.48]} />
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, FLOOR_Y - SLAB_DEPTH - 0.002, 0]} receiveShadow>
           <planeGeometry args={[shadowExtent * 4, shadowExtent * 4]} />
           <shadowMaterial transparent opacity={0.16} color="#233952" depthWrite={false} />
         </mesh>
         <directionalLight
           position={[-shadowExtent * 0.85, shadowExtent * 1.6, shadowExtent * 0.9]}
-          color="#fff4e4"
-          intensity={2.35}
+          color="#fff7ed"
+          intensity={2.08}
           shadow-normalBias={0.003}
           shadow-bias={-0.00005}
           castShadow
@@ -1366,18 +1541,20 @@ export default function WarehouseBuilderScene(props) {
           shadow-camera-near={0.1}
           shadow-camera-far={Math.max(40, shadowExtent * 4)}
         />
-        <directionalLight position={[4.5, 4.5, -3.2]} color="#c3ddff" intensity={0.85} />
+        <directionalLight position={[4.5, 2.2, -4.8]} color="#cce3ff" intensity={1.1} />
 
         <CameraRig architecturalView={architecturalView} fitRequest={fitRequest} position={cameraPosition} target={orbitTarget} bounds={modelBounds} controlsRef={controlsRef} manualCameraRef={manualCameraRef} />
+        {!printReady && <AtmosphericPerspective centre={orbitTarget} bounds={modelBounds} />}
+        {architecturalView && cameraView === "exterior" && <PresentationLens centre={orbitTarget} bounds={modelBounds} />}
         <WarehouseMesh {...props} structureView={cameraView === "structure"} />
         <ContactShadows
           position={[0, FLOOR_Y + 0.0005, 0]}
-          opacity={0.3}
-          scale={Math.max(7.4, ground.width, ground.length)}
-          blur={2.2}
-          far={3.2}
+          opacity={0.42}
+          scale={[ground.width, ground.length]}
+          blur={1.6}
+          far={Math.min(0.42, h * 0.65)}
           resolution={printReady ? 1024 : 512}
-          color="#98a5b5"
+          color="#56677a"
         />
         <OrbitControls
           ref={controlsRef}
