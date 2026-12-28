@@ -5,6 +5,8 @@ export const briefFields = [
   ["designDirection", "Architectural Expression", "How will form, volume and light respond to the brief?"],
   ["spatial", "Spatial Organisation", "How should living, private and service spaces connect?"],
   ["materials", "Materiality & Construction", "Proposed structure, finishes and material palette."],
+  ["exteriorFinishes", "Exterior Finishes", "External walls, roofing and window frames."],
+  ["interiorFinishes", "Interior Finishes", "Internal walls, floors and finishes still to be decided."],
   ["clientBudget", "Client budget", "Only include the budget the client has shared.", true],
   ["confirmations", "Questions for the client", "What decisions still need confirmation?", true],
 ]
@@ -68,7 +70,9 @@ export function narrativePages(sections) {
     }
     if (pending.length) add(pending)
   }
-  const start = blocks.findIndex((b) => ["designDirection", "spatial", "materials"].includes(b.key))
+  const start = blocks.findIndex((b) =>
+    ["designDirection", "spatial", "materials", "exteriorFinishes", "interiorFinishes"].includes(b.key),
+  )
   if (start > 0 && !fit(blocks) && fit(blocks.slice(0, start)) && fit(blocks.slice(start))) {
     add(blocks.slice(0, start))
     add(blocks.slice(start))

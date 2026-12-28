@@ -50,7 +50,9 @@ export const choices = {
     "Future expansion",
     "Construction efficiency",
   ],
-  finishes: [
+  finishes: ["Light steel framing", "Pitched roof"],
+  exterior: [
+    "Plastered walls",
     "Timber",
     "Standing seam",
     "Dark aluminium",
@@ -59,7 +61,19 @@ export const choices = {
     "Exposed concrete",
     "Fibre cement",
     "White cladding",
-    "Light steel framing",
+  ],
+  interior: [
+    "To be confirmed",
+    "Painted plaster",
+    "Gypsum board",
+    "Timber",
+    "Natural stone",
+    "Porcelain tiles",
+    "Vinyl flooring",
+    "Laminate flooring",
+    "Polished concrete",
+    "Exposed concrete",
+    "Timber flooring",
   ],
 }
 
@@ -149,16 +163,20 @@ export function composeBrief(project) {
   const light = has("priorities", "Natural light")
   const extra = (s.extras || []).filter((x) => x !== "Artist’s atelier").map((x) => "a " + x.toLowerCase())
   const terrain = s.land?.toLowerCase()
-  const palette = (s.finishes || [])
-    .filter((x) => x !== "Light steel framing")
-    .map(
+  const describe = (items) =>
+    items.map(
       (x) =>
         ({
+          "Plastered walls": "plastered external walls",
           "Standing seam": "standing-seam metal roofing",
           "Dark aluminium": "dark aluminium window frames",
           "Fibre cement": "fibre cement cladding",
         })[x] || x.toLowerCase(),
     )
+  // Older briefs did not distinguish between internal and external materials.
+  const palette = describe((s.finishes || []).filter((x) => !choices.finishes.includes(x)))
+  const exterior = describe((s.exterior || []).filter((x) => x !== "Estate guidelines"))
+  const interior = describe((s.interior || []).filter((x) => x !== "To be confirmed"))
   const courtyard = has("qualities", "Courtyard") || s.configuration === "Courtyard"
   const linked = s.configuration === "Linked pavilions"
   const layout = {
@@ -273,6 +291,7 @@ export function composeBrief(project) {
     materials: join(
       has("finishes", "Light steel framing") &&
         "Light steel framing is under consideration for the primary structure.",
+      has("finishes", "Pitched roof") && "The brief calls for a pitched roof.",
       palette.length
         ? "The proposed palette " + (palette.length === 1 ? "includes " : "combines ") + list(palette) + "."
         : "",
@@ -282,6 +301,12 @@ export function composeBrief(project) {
       priority("Energy independence") &&
         "Early planning for solar exposure and energy storage will support the aim of greater energy independence.",
     ),
+    exteriorFinishes: exterior.length ? "The proposed exterior finishes include " + list(exterior) + "." : "",
+    interiorFinishes: interior.length
+      ? "Inside, we propose " + list(interior) + "."
+      : has("interior", "To be confirmed")
+        ? "Interior finishes are still to be confirmed."
+        : "",
     clientBudget:
       +s.budget > 0 ? "The target construction budget is R " + Number(s.budget).toLocaleString("en-ZA") + "." : "",
     confirmations: s.questions?.trim() || "",
