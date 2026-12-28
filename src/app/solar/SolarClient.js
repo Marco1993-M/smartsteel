@@ -1,6 +1,6 @@
 "use client";
 
-import AstronProject from "../../components/solar-carport/AstronProject";
+import { solarProjects } from "../../components/solar-carport/AstronProject";
 import Image from "next/image";
 import Link from "../../components/BuilderEntryLink";
 import Script from "next/script";
@@ -245,25 +245,27 @@ export default function SolarClient() {
 
       <section className="py-12 lg:py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
-          <div className="grid gap-12 lg:grid-cols-2 lg:items-center">
+          {solarProjects.map(project => (
+          <article key={project.title} className="grid mb-16 last:mb-0 gap-12 lg:grid-cols-2 lg:items-center">
             <div className="grid grid-cols-2 gap-3">
-              <div className="relative col-span-2 aspect-[16/9] overflow-hidden rounded-3xl bg-[#dce9ef]"><Image src="/solar_car_port_1.jpg" alt="Completed commercial solar carport project at Centurion Golf Club" fill className="object-cover" sizes="(max-width: 1024px) 100vw, 50vw" /></div>
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#dce9ef]"><Image src="/solar_car_port_2.jpg" alt="Solar carport steel columns and covered parking bays" fill className="object-cover" sizes="25vw" /></div>
-              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#dce9ef]"><Image src="/solar_car_port_3.jpg" alt="Atlas solar carport structure supporting a PV array" fill className="object-cover" sizes="25vw" /></div>
+              <div className="relative col-span-2 aspect-[16/9] overflow-hidden rounded-3xl bg-[#dce9ef]"><Image src={project.gallery[0]} alt={project.captions[0]} fill className="object-cover" sizes="(max-width: 1024px) 100vw, 50vw" /></div>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#dce9ef]"><Image src={project.gallery[1]} alt={project.captions[1]} fill className="object-cover" sizes="25vw" /></div>
+              <div className="relative aspect-[4/3] overflow-hidden rounded-2xl bg-[#dce9ef]"><Image src={project.gallery[2]} alt={project.captions[2]} fill className="object-cover" sizes="25vw" /></div>
             </div>
             <div className="lg:pl-8">
-              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#0043f3]">Built example</p>
-              <h2 className="mt-4 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">Solar parking at Centurion Golf Club</h2>
-              <p className="mt-6 text-lg leading-8 text-[#526a78]">A solar carport needs to work as both infrastructure and usable parking. This installation shows how the steel structure creates clear parking bays while supporting the PV array above.</p>
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#0043f3]">Built example · {project.location}</p>
+              <h2 className="mt-4 text-3xl font-bold tracking-[-0.035em] sm:text-4xl">{project.title}</h2>
+              <p className="mt-6 text-lg leading-8 text-[#526a78]">{project.summary}</p>
               <div className="mt-8 grid gap-4 sm:grid-cols-2">
-                <div className="border-l-4 border-[#0043f3] pl-4"><Building2 className="h-5 w-5 text-[#0043f3]" /><p className="mt-2 font-bold">Commercial application</p><p className="mt-1 text-sm leading-6 text-[#526a78]">Designed around daily site use and vehicle access.</p></div>
-                <div className="border-l-4 border-[#dce6ed] pl-4"><PanelsTopLeft className="h-5 w-5 text-[#0043f3]" /><p className="mt-2 font-bold">PV-ready support</p><p className="mt-1 text-sm leading-6 text-[#526a78]">A dedicated steel platform for the solar array.</p></div>
+                <div className="border-l-4 border-[#0043f3] pl-4"><Building2 className="h-5 w-5 text-[#0043f3]" /><p className="mt-2 font-bold">{project.highlights[0]}</p><p className="mt-1 text-sm leading-6 text-[#526a78]">{project.highlights[1]}</p></div>
+                <div className="border-l-4 border-[#dce6ed] pl-4"><PanelsTopLeft className="h-5 w-5 text-[#0043f3]" /><p className="mt-2 font-bold">{project.highlights[2]}</p><p className="mt-1 text-sm leading-6 text-[#526a78]">{project.highlights[3]}</p></div>
               </div>
+              {project.href && <Link className="mt-6 inline-block font-semibold text-[#0043f3]" href={project.href}>View all 3 project photos →</Link>}
             </div>
-          </div>
+          </article>
+        ))}
         </div>
       </section>
-      <div className="px-5 sm:px-8"><AstronProject /></div>
 
       <section className="border-y border-[#c1d9e5] bg-[#f3f7fa] py-12 lg:py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">

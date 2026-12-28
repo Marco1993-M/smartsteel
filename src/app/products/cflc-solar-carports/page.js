@@ -1,4 +1,4 @@
-import AstronProject from "../../../components/solar-carport/AstronProject";
+import { astron } from "../../../components/solar-carport/AstronProject";
 import Image from "next/image"
 import Link from "../../../components/BuilderEntryLink"
 
@@ -158,20 +158,38 @@ export default function AtlasSolarCarportsPage() {
         </div>
       </section>
 
-      <section className={`${section} py-12 sm:py-16`}>
-        <div className="grid overflow-hidden rounded-3xl border border-[#d6e4ec] bg-[#f2f7fa] md:grid-cols-2">
-          <div className="relative min-h-64">
-            <Image src="/projects/Solar Carports_Centurion Golf Club/7.webp" alt="Completed solar carport parking at Centurion Golf Club in Gauteng" fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
-          </div>
-          <div className="self-center p-6 sm:p-10">
-            <p className="text-sm font-semibold text-[#0043f3]">Completed Smart Steel project · Gauteng</p>
-            <h2 className="mt-2 text-3xl font-bold tracking-tight">Solar carports at Centurion Golf Club</h2>
-            <p className="mt-3 leading-7 text-slate-600">See how covered parking and a solar array come together on a completed site. Use the 3D builder to explore what could fit your own parking area.</p>
-            <BuilderButton className="mt-5">Plan my parking layout</BuilderButton>
-          </div>
-        </div>
+      <section className={`${section} grid gap-6 py-12 sm:py-16`} aria-label="Solar carport projects">
+        {[
+          {
+            title: "Solar carports at Centurion Golf Club",
+            label: "Completed Smart Steel project · Gauteng",
+            cover: "/projects/Solar Carports_Centurion Golf Club/7.webp",
+            alt: "Completed solar carport parking at Centurion Golf Club in Gauteng",
+            copy: "See how covered parking and a solar array come together on a completed site. Use the 3D builder to explore what could fit your own parking area.",
+          },
+          {
+            title: astron.title,
+            label: "Smart Steel project · Northern Cape",
+            cover: astron.cover,
+            alt: astron.captions[0],
+            copy: "At Astron in Colesberg, Atlas solar carports provide shade over the parking bays. The three site photos show the parking layout, roof framing and bolted connections.",
+            gallery: "/recent#astron-colesberg",
+          },
+        ].map((project) => (
+          <article key={project.title} className="grid overflow-hidden rounded-3xl border border-[#d6e4ec] bg-[#f2f7fa] md:grid-cols-2">
+            <div className="relative min-h-64">
+              <Image src={project.cover} alt={project.alt} fill sizes="(min-width: 768px) 50vw, 100vw" className="object-cover" />
+              {project.gallery && <Link href={project.gallery} className="absolute inset-0" aria-label="View all 3 Astron project photos" />}
+            </div>
+            <div className="self-center p-6 sm:p-10">
+              <p className="text-sm font-semibold text-[#0043f3]">{project.label}</p>
+              <h2 className="mt-2 text-3xl font-bold tracking-tight">{project.title}</h2>
+              <p className="mt-3 leading-7 text-slate-600">{project.copy}{project.gallery && <> <Link href={project.gallery} className="font-semibold text-[#0043f3] hover:underline">View photos →</Link></>}</p>
+              <BuilderButton className="mt-5">Plan my parking layout</BuilderButton>
+            </div>
+          </article>
+        ))}
       </section>
-      <div className="px-5 sm:px-8"><AstronProject /></div>
 
       <section className={`${section} pb-12 sm:pb-16`}>
         <h2 className="text-3xl font-bold tracking-tight">Where solar carports fit</h2>
