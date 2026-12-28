@@ -1,6 +1,3 @@
-import Image from "next/image"
-import Link from "next/link"
-
 export const astron = {
   title: "Solar carports for Astron in Colesberg",
   system: "Atlas",
@@ -17,23 +14,21 @@ export const astron = {
   ],
 }
 
-export default function AstronProject() {
-  return (
-    <article className="mx-auto max-w-6xl pb-12 text-[#071d2b]">
-      <Link href="/recent#astron-colesberg" className="group grid items-center gap-5 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 lg:grid-cols-2 lg:gap-9">
-        <div className="grid grid-cols-3 gap-2">
-          {astron.gallery.map((src,i) => (
-            <div key={src} className="relative aspect-[4/3] overflow-hidden rounded-xl">
-              <Image src={src} alt={astron.captions[i]} fill sizes="(min-width:1024px) 180px, 30vw" className="object-cover" />
-            </div>
-          ))}
-        </div>
-        <div>
-          <p className="text-xs font-bold uppercase tracking-widest text-slate-600">{astron.location}</p>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight">Atlas solar carports for Astron</h2>
-          <span className="mt-3 inline-block text-sm font-semibold text-[#0043f3] group-hover:underline">View all 3 project photos →</span>
-        </div>
-      </Link>
-    </article>
-  )
-}
+export const solarProjects = [
+  {
+    title: "Solar carports at Centurion Golf Club",
+    location: "Centurion, Gauteng",
+    gallery: [1, 2, 3].map(n => `/solar_car_port_${n}.jpg`),
+    captions: ["Completed commercial solar carports at Centurion Golf Club", "Steel columns and covered parking bays", "Atlas structure supporting the solar array"],
+    summary: "At Centurion Golf Club, more than 300 solar panels sit above the parking bays. The steel structure provides shade while keeping the bays accessible to visitors.",
+    highlights: ["Covered parking", "The canopy shades visitors’ vehicles throughout the day.", "Solar array", "The steel frame supports more than 300 panels."],
+    details: ["Customer parking at Centurion Golf Club", "More than 300 solar panels above the bays", "Steel columns positioned for vehicle access"],
+  },
+  {
+    ...astron,
+    summary: "In Colesberg, the Atlas canopy shelters vehicles at Astron. From below, you can see how the steel beams span the bays and connect to the columns.",
+    highlights: ["Covered bays", "The roof extends across the parking area.", "Steel connections", "Bolted joints connect the beams and braces to the columns."],
+    details: ["Covered parking at Astron in Colesberg", "Steel framing beneath the roof sheeting", "Bolted beam connections and diagonal bracing"],
+    href: "/recent#astron-colesberg",
+  },
+]
