@@ -20,6 +20,7 @@ import { briefFields } from "../../lib/pequenoConcept"
 import SmartBrief from "./SmartBrief"
 import ConceptEditor from "./ConceptEditor"
 
+const defaultHeaderPosition = 72
 const tabs = ["Overview", "Brief", "Design concept", "Estimate", "Documents", "Media"]
 const input =
   "mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal text-slate-950"
@@ -212,7 +213,10 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   const related = all.filter((r) => r.projectId === id).sort((a, b) => b.updated - a.updated)
   const library = related.find((r) => r.kind === "library")
   const images = library?.images || []
-  const hero = images.find((img) => img.url && (img.category || "Render") === "Render")
+  const renders = images.filter((img) => img.url && (img.category || "Render") === "Render")
+  const chosen = renders.find((img) => img.id === project.headerRenderId)
+  const hero = chosen || renders[0]
+  const headerPosition = chosen || !project.headerRenderId ? project.headerPosition ?? defaultHeaderPosition : defaultHeaderPosition
   const docs = related.filter((r) => ["pdf", "quote"].includes(r.kind))
   const quotes = docs.filter((r) => r.kind === "quote")
   const latest = quotes
@@ -461,8 +465,8 @@ export default function PequenoWorkspace({ storage, concept = false }) {
         <div inert={busy} className={hero ? "relative isolate mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white px-4 pt-4 sm:px-6 sm:pt-5" : undefined}>
           {hero && (
             <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-              <div className="absolute inset-0 bg-cover bg-[center_72%] sm:left-[24%]"
-                style={{ backgroundImage: 'url("' + hero.url + '")' }} />
+              <div className="absolute inset-0 bg-cover sm:left-[24%]"
+                style={{ backgroundImage: 'url("' + hero.url + '")', backgroundPosition: `center ${headerPosition}%` }} />
               <div className="absolute inset-0 bg-[linear-gradient(95deg,#fff_4%,rgba(255,255,255,.91)_35%,transparent_94%)] sm:bg-[linear-gradient(95deg,#fff_25%,rgba(255,255,255,.91)_39%,transparent_72%)]" />
               <div className="absolute inset-0 bg-[linear-gradient(to_top,#fff_0%,rgba(255,255,255,.92)_25%,transparent_62%)]" />
             </div>
@@ -697,6 +701,44 @@ export default function PequenoWorkspace({ storage, concept = false }) {
             save={(changes) => patch(project, changes)}
             review={() => navigate(id, "Design concept")}
           />
+        )}
+        {tab === "Media" && !missing.length && hero && (
+          <section className={card + " mb-5 grid items-center gap-4 md:grid-cols-2 md:gap-8"}>
+            <label className="min-w-0 text-sm font-semibold">
+              Project header
+              <select
+                className={input}
+                disabled={busy}
+                value={chosen?.id || ""}
+                onChange={(e) => patch(project, {
+                  headerRenderId: e.target.value,
+                  headerPosition: defaultHeaderPosition,
+                })}
+              >
+                <option value="">Automatic · First render</option>
+                {renders.map((img, index) => (
+                  <option key={img.id} value={img.id}>{index + 1} · {img.name}</option>
+                ))}
+              </select>
+            </label>
+            <div>
+              <div className="flex items-center justify-between text-sm font-semibold">
+                <label htmlFor="header-position">Vertical position</label>
+                <button type="button" className="text-xs text-slate-600 hover:underline disabled:opacity-40"
+                  disabled={busy || headerPosition === defaultHeaderPosition}
+                  onClick={() => patch(project, { headerPosition: defaultHeaderPosition })}>
+                  Reset position
+                </button>
+              </div>
+              <div className="mt-1 flex items-center gap-3 text-xs text-slate-600">
+                Top
+                <input id="header-position" className="h-10 min-w-0 flex-1 cursor-pointer accent-[#ff5b36]"
+                  type="range" min="0" max="100" value={headerPosition} disabled={busy}
+                  onChange={(e) => patch(project, { headerRenderId: chosen?.id || "", headerPosition: Number(e.target.value) })} />
+                Bottom
+              </div>
+            </div>
+          </section>
         )}
         {!missing.length && (tab === "Design concept" || tab === "Media") && (
           <ConceptEditor
