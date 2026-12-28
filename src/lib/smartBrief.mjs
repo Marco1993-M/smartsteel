@@ -33,14 +33,8 @@ export const choices = {
     "Covered patio",
     "Braai area",
   ],
-  qualities: [
-    "Open plan",
-    "Double volume",
-    "Indoor-outdoor living",
-    "Courtyard",
-    "Exposed structure",
-    "Compact footprint",
-  ],
+  livingLayout: ["Open plan living", "Separate rooms"],
+  qualities: ["Double volume", "Indoor-outdoor living", "Courtyard", "Exposed structure", "Compact footprint"],
   priorities: [
     "Natural light",
     "Privacy",
@@ -135,6 +129,37 @@ const noun = (n, word) =>
       (Number(n) === 1 ? word : word === "study" ? "studies" : word + "s")
     : null
 
+export function livingLayout(s) {
+  return s.livingLayout ?? (s.qualities?.includes("Open plan") ? "Open plan living" : "")
+}
+
+function livingDescription(s) {
+  const layout = livingLayout(s)
+  const spaces = [
+    ["kitchens", "kitchen"],
+    ["dining", "dining room"],
+    ["living", "living room"],
+  ]
+  const selected = spaces.filter(([key]) => +s[key] > 0)
+  if (!layout) return ""
+  const open = layout === "Open plan living"
+  if (!selected.length || (open && selected.length === 1)) {
+    return open
+      ? "The brief calls for open-plan living."
+      : "The brief calls for separate rooms for everyday living."
+  }
+  const names = selected.map(([, name]) => (open && name === "dining room" ? "dining area" : name))
+  const extra = selected
+    .filter(([key]) => +s[key] > 1)
+    .map(([key, name]) => noun(+s[key] - 1, "additional " + name))
+  if (!open && selected.length === 1)
+    return "The plan includes " + noun(s[selected[0][0]], "separate " + names[0]) + "."
+  return join(
+    "The " + list(names) + (open ? " share one open space." : " are separate rooms."),
+    extra.length ? "The brief also calls for " + list(extra) + "." : "",
+  )
+}
+
 export function composeBrief(project) {
   const s = project.smart || {}
   const has = (key, v) => s[key]?.includes(v)
@@ -154,7 +179,11 @@ export function composeBrief(project) {
   const rooms = [
     noun(s.beds, "bedroom"),
     noun(s.baths, "bathroom"),
-    noun(s.living, "living area"),
+    noun(s.halfBaths, "guest WC"),
+    ...(!livingLayout(s) ||
+    (livingLayout(s) === "Open plan living" && [s.kitchens, s.dining, s.living].filter((n) => +n > 0).length === 1)
+      ? [noun(s.kitchens, "kitchen"), noun(s.dining, "dining room"), noun(s.living, "living room")]
+      : []),
     noun(s.study, "study"),
     noun(s.garage, "garage bay"),
   ].filter(Boolean)
@@ -192,8 +221,7 @@ export function composeBrief(project) {
   const sites = s.site === "Still looking"
   const priority = (k) => has("priorities", k)
   const quality = (k) => has("qualities", k)
-  const open = quality("Open plan"),
-    volume = quality("Double volume")
+  const volume = quality("Double volume")
   const place = project.location?.trim()
   const location = place
     ? /^the Garden Route$/i.test(place) || /^Garden Route$/i.test(place)
@@ -268,10 +296,7 @@ export function composeBrief(project) {
       linked && courtyard
         ? "A central link connects the private and communal wings around a shared courtyard."
         : layout,
-      open &&
-        (volume
-          ? "The kitchen, dining and living areas share a single open volume at the heart of the home."
-          : "The open plan brings cooking, dining and gathering together in one space."),
+      livingDescription(s),
       !layout && volume && +s.beds > 0 && "The bedrooms take on a quieter, more intimate scale.",
       courtyard &&
         !linked &&
