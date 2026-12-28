@@ -1,3 +1,4 @@
+import AstronProject from "../../../components/solar-carport/AstronProject";
 import Image from "next/image"
 import Link from "../../../components/BuilderEntryLink"
 
@@ -170,6 +171,7 @@ export default function AtlasSolarCarportsPage() {
           </div>
         </div>
       </section>
+      <div className="px-5 sm:px-8"><AstronProject /></div>
 
       <section className={`${section} pb-12 sm:pb-16`}>
         <h2 className="text-3xl font-bold tracking-tight">Where solar carports fit</h2>

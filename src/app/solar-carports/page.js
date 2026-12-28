@@ -1,3 +1,4 @@
+import AstronProject from "../../components/solar-carport/AstronProject";
 import Link from "next/link";
 import Image from "next/image";
 import {
@@ -108,6 +109,7 @@ export default function SolarCarportsHubPage() {
             </div>
           </div>
 
+          <AstronProject />
           <div className="mb-10 max-w-3xl">
             <p className="text-sm font-semibold uppercase tracking-[0.22em] text-[#da1a33]">
               Explore Regions

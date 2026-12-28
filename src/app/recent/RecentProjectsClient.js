@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { astron } from "../../components/solar-carport/AstronProject";
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
@@ -8,6 +9,7 @@ import { FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 const numberedGallery = (folder, order) => order.map((number) => `/projects/${folder}/${number}.webp`);
 
 const projects = [
+  astron,
   {
     cover: '/projects/Solar Carports_Centurion Golf Club/7.webp',
     gallery: numberedGallery('Solar Carports_Centurion Golf Club', [7, 1, 2, 3, 4, 5, 6]),
@@ -63,6 +65,10 @@ export default function RecentProjectsClient() {
     setCurrentImageIdx(0);
   };
 
+  useEffect(() => {
+    if (window.location.hash === '#astron-colesberg') openProject(astron);
+  }, []);
+
   const changeImage = (direction) => {
     setCurrentImageIdx((current) => (current + direction + modalProject.gallery.length) % modalProject.gallery.length);
   };
@@ -100,7 +106,7 @@ export default function RecentProjectsClient() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             {visibleProjects.map((project, index) => (
-              <button key={project.title} type="button" onClick={() => openProject(project)} className="group overflow-hidden rounded-[1.75rem] border border-[#d7e0e6] bg-white text-left transition hover:-translate-y-1 hover:border-[#0043f3] hover:shadow-xl sm:rounded-[2.25rem]">
+              <button id={project === astron ? 'astron-colesberg' : undefined} key={project.title} type="button" onClick={() => openProject(project)} className="group scroll-mt-32 overflow-hidden rounded-[1.75rem] border border-[#d7e0e6] bg-white text-left transition hover:-translate-y-1 hover:border-[#0043f3] hover:shadow-xl sm:rounded-[2.25rem]">
                 <div className="relative aspect-[4/3] overflow-hidden bg-[#dce5ea] sm:aspect-[16/10]">
                   <Image src={project.cover} alt={project.title} fill className="object-cover transition duration-700 group-hover:scale-[1.03]" sizes="(max-width: 1024px) 100vw, 50vw" />
                   <span className={`absolute left-5 top-5 px-4 py-2 text-xs font-bold uppercase tracking-[0.18em] ${project.system === 'Atlas' ? 'bg-[#0043f3] text-white' : 'bg-white text-[#071d2b]'}`}>{project.system} system</span>
@@ -127,7 +133,7 @@ export default function RecentProjectsClient() {
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-[#071d2b]/90 p-3 sm:p-6" onClick={() => setModalProject(null)} role="presentation">
           <div className="relative grid max-h-[94vh] w-full max-w-7xl overflow-y-auto bg-white lg:grid-cols-[1.35fr_0.65fr]" onClick={(event) => event.stopPropagation()} role="dialog" aria-modal="true" aria-label={modalProject.title}>
             <div className="relative min-h-[55vh] bg-[#e6edf1] lg:min-h-[82vh]">
-              <Image src={modalProject.gallery[currentImageIdx]} alt={`${modalProject.title}, image ${currentImageIdx + 1}`} fill className="object-contain" sizes="(max-width: 1024px) 100vw, 68vw" />
+              <Image src={modalProject.gallery[currentImageIdx]} alt={modalProject.captions?.[currentImageIdx] ?? `${modalProject.title}, image ${currentImageIdx + 1}`} fill className="object-contain" sizes="(max-width: 1024px) 100vw, 68vw" />
               <button type="button" onClick={() => changeImage(-1)} aria-label="Previous image" className="absolute left-4 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center bg-white shadow"><FaChevronLeft /></button>
               <button type="button" onClick={() => changeImage(1)} aria-label="Next image" className="absolute right-4 top-1/2 grid h-12 w-12 -translate-y-1/2 place-items-center bg-white shadow"><FaChevronRight /></button>
             </div>

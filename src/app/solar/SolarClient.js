@@ -1,5 +1,6 @@
 "use client";
 
+import AstronProject from "../../components/solar-carport/AstronProject";
 import Image from "next/image";
 import Link from "../../components/BuilderEntryLink";
 import Script from "next/script";
@@ -262,6 +263,7 @@ export default function SolarClient() {
           </div>
         </div>
       </section>
+      <div className="px-5 sm:px-8"><AstronProject /></div>
 
       <section className="border-y border-[#c1d9e5] bg-[#f3f7fa] py-12 lg:py-20">
         <div className="mx-auto max-w-7xl px-5 sm:px-8">
