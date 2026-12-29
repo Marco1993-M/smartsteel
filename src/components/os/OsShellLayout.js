@@ -218,6 +218,7 @@ export default function OsShellLayout({ children }) {
   const isManufacturingSection = activeSection.key === "manufacturing"
   const isConcept = pathname === "/os/lsf/concept"
   const isResidential = isConcept || pathname === "/os/lsf/pricing"
+  const hideNavigation = isResidential && !mobileNavOpen
   const isDashboard = pathname === "/os"
   // Clip horizontal overflow without creating a scroll container for the sticky memo toolbar.
   const shellOverflow = ["/os/memos", "/os/lsf/pricing", "/os/lsf/concept"].includes(pathname) ? "overflow-x-clip" : "overflow-x-hidden"
@@ -259,14 +260,14 @@ export default function OsShellLayout({ children }) {
   return (
     <div className={`os-shell min-h-screen w-full min-w-0 max-w-[100vw] ${shellOverflow} bg-[linear-gradient(180deg,_#ffffff_0%,_#f8fafc_24%,_#eef3f7_100%)] text-slate-900`}>
       <div className={`os-shell-grid grid min-h-screen w-full min-w-0 max-w-full transition-[grid-template-columns] duration-300 ${
-        sidebarCollapsed
+        hideNavigation ? "grid-cols-1" : sidebarCollapsed
           ? "lg:grid-cols-[84px_minmax(0,1fr)]"
           : "lg:grid-cols-[260px_minmax(0,1fr)]"
       }`}>
-        <OsNavigation {...{ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, activeSection, pathname, newPartnerOpportunityCount }} />
+        {!hideNavigation && <OsNavigation {...{ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobileNavOpen, activeSection, pathname, newPartnerOpportunityCount }} />}
 
-        <main className={`os-shell-main w-full min-w-0 max-w-full ${shellOverflow} bg-slate-50 lg:col-start-2 print:overflow-visible print:bg-white`}>
-          <div className={`os-shell-header px-4 sm:px-6 print:hidden ${isResidential ? "bg-white" : ""} ${compactHeader ? "relative z-20 pb-2.5 pt-[1.625rem] sm:pt-[2.125rem]" : "border-b border-slate-200 bg-white py-2.5 shadow-sm sm:py-4"}`}>
+        <main className={`os-shell-main w-full min-w-0 max-w-full ${shellOverflow} bg-slate-50 ${hideNavigation ? "" : "lg:col-start-2"} print:overflow-visible print:bg-white`}>
+          <div className={`os-shell-header px-4 print:hidden ${isResidential ? "bg-white sm:px-8" : "sm:px-6"} ${compactHeader ? "relative z-20 pb-2.5 pt-[1.625rem] sm:pt-[2.125rem]" : "border-b border-slate-200 bg-white py-2.5 shadow-sm sm:py-4"}`}>
             <div className={`flex min-w-0 flex-wrap justify-between ${compactHeader ? "items-center gap-x-5 gap-y-2" : "items-start gap-4"}`}>
               <div className="min-w-0">
                 {!compactHeader ? <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-500">{activeSection.label}</p> : null}
@@ -291,8 +292,17 @@ export default function OsShellLayout({ children }) {
               {isAnalyticsHome ? <div id="os-analytics-header-tools" className="min-w-0 basis-full xl:flex-1 xl:basis-auto" /> : null}
               {isMemosSection ? <div id="os-memos-header-tools" className="min-w-0 basis-full sm:flex-1 sm:basis-auto" /> : null}
               {isAtlasSection ? <div id="os-atlas-header-tools" className="min-w-0 basis-full lg:flex-1 lg:basis-auto empty:hidden" /> : null}
+              {isResidential && (
+                <button type="button" aria-expanded={!hideNavigation}
+                  aria-controls={hideNavigation ? undefined : "os-mobile-navigation"}
+                  onClick={() => setMobileNavOpen(open => !open)}
+                  className="ml-auto inline-flex min-h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-[#ff5b36]">
+                  {hideNavigation ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+                  {hideNavigation ? "OS menu" : "Hide menu"}
+                </button>
+              )}
               {isResidential || isPartnersSection || isRolodexSection || isManufacturingSection ? (
-                <div id={`os-${activeSection.key}-header-tools`} className="min-w-0 basis-full lg:flex-1 lg:basis-auto" />
+                <div id={`os-${activeSection.key}-header-tools`} className={`min-w-0 basis-full lg:flex-1 lg:basis-auto ${isResidential ? "empty:hidden" : ""}`} />
               ) : null}
               {isDashboard ? <div id="os-dashboard-header-stats" className="order-last min-w-0 basis-full empty:hidden xl:order-none xl:flex-1 xl:basis-auto" /> : null}
               {isDashboard ? (

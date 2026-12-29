@@ -430,7 +430,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   return (
     <main className="min-h-screen bg-[#f7f8fa] text-sm text-slate-900 [&_button]:cursor-pointer [&_button:disabled]:cursor-default [&_:focus-visible]:outline-[#ff5b36]">
       <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto max-w-[1360px] px-4 py-5 sm:px-8">
+        <div className="w-full px-4 py-5 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             {!storage && (
               <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight">
@@ -444,22 +444,9 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                 Pequeño
               </h1>
             )}
-            <span className="text-xs text-slate-500" role="status">
-              {storage ? "Supabase" : "Local preview"} ·{" "}
-              {error
-                ? "Save failed"
-                : busy
-                  ? "Working…"
-                  : saving
-                    ? "Saving…"
-                    : dirty
-                      ? "Unsaved estimate"
-                      : storage
-                        ? "Saved"
-                        : "Saved on this device"}
-            </span>
+            {!storage && <span className="text-xs text-slate-500">Local preview</span>}
           </div>
-          <div className="mt-5 flex flex-wrap items-center gap-2" inert={busy}>
+          <div className={`flex flex-wrap items-center gap-2 ${storage ? "" : "mt-5"}`} inert={busy}>
             <button
               className={button}
               onClick={() => {
@@ -488,14 +475,19 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                 {c.name || "Unnamed client"}
               </button>
             ))}
-            <button className={button + " sm:ml-auto"} onClick={() => setModal("New client")}>
-              <Plus size={16} />
-              New client
-            </button>
+            <div className="flex items-center gap-3 sm:ml-auto">
+              <span role="status" className="text-xs text-slate-500 empty:hidden">
+                {error ? "Save failed" : busy ? "Working…" : saving ? "Saving…" : dirty ? "Unsaved estimate" : ""}
+              </span>
+              <button className={button} onClick={() => setModal("New client")}>
+                <Plus size={16} />
+                New client
+              </button>
+            </div>
           </div>
         </div>
       </header>
-      <div className="mx-auto max-w-[1360px] px-4 pb-12 pt-7 sm:px-8">
+      <div className="w-full px-4 pb-12 pt-7 sm:px-8">
         {error && (
           <p role="alert" className="mb-4 text-red-700">
             {error}
