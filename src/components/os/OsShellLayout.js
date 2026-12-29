@@ -114,11 +114,13 @@ function OsNavigation({ sidebarCollapsed, toggleSidebar, mobileNavOpen, setMobil
       <nav id="os-mobile-navigation" data-open={mobileNavOpen} aria-label="Smart Steel OS">
         {OS_SECTIONS.map(({key, href, label}) => {
           const Icon = SECTION_ICONS[key] || LayoutDashboard
+          // Keep the section prefix for active links, but skip the legacy LSF redirect.
+          const destination = key === "lsf" ? "/os/lsf/pricing" : href
           const current = pathname === href || (href !== "/os" && pathname?.startsWith(href + "/"))
           const badge = key === "partners" && newPartnerOpportunityCount > 0
           const name = badge ? `${label} · ${newPartnerOpportunityCount} new partner opportunities` : label
           return (
-            <Link key={key} href={href} aria-label={name} aria-current={current ? "page" : undefined}
+            <Link key={key} href={destination} aria-label={name} aria-current={current ? "page" : undefined}
               data-pequeno={key === "lsf" ? "" : undefined}
               data-break={key === "atlas" || key === "manufacturing" ? "" : undefined}
               title={sidebarCollapsed ? name : undefined} onClick={() => setMobileNavOpen(false)}>
@@ -253,6 +255,7 @@ export default function OsShellLayout({ children }) {
     })
   }
 
+  if (pathname === "/os/lsf") return <><PequenoLoader />{children}</>
   if (loading) return isResidential ? <PequenoLoader /> : <OsLoader />
 
   if (!user) return null
