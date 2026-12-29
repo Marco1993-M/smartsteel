@@ -1,5 +1,7 @@
 "use client"
 
+import PequenoLoader from "../../../../components/os/PequenoLoader"
+
 import { usePathname } from "next/navigation"
 import { useState, useEffect } from "react"
 import { supabase } from "../../../../lib/supabase"
@@ -68,19 +70,14 @@ function CloudEstimator({ owner, concept }) {
       setBusy(false)
     }
   }
+  if (!cloud && !error) return <PequenoLoader />
   if (!cloud)
     return (
       <div className="p-6 text-sm" role="status">
-        {error ? (
-          <>
-            {error}{" "}
-            <button className="underline" onClick={retry}>
-              Retry
-            </button>
-          </>
-        ) : (
-          "Loading saved quotes and rates…"
-        )}
+        {error}{" "}
+        <button className="underline" onClick={retry}>
+          Retry
+        </button>
       </div>
     )
   if (cloud.missing.length && !skip) {
@@ -123,5 +120,5 @@ export default function LsfPricingPage() {
     } = supabase.auth.onAuthStateChange((_, session) => setOwner(session?.user.id))
     return () => subscription.unsubscribe()
   }, [])
-  return owner ? <CloudEstimator key={owner} owner={owner} concept={concept} /> : null
+  return owner ? <CloudEstimator key={owner} owner={owner} concept={concept} /> : <PequenoLoader />
 }
