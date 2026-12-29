@@ -1,4 +1,6 @@
 "use client"
+
+import PequenoLoader from "./PequenoLoader"
 import { useCallback, useEffect, useRef, useState } from "react"
 import {
   Archive,
@@ -218,10 +220,11 @@ export default function PequenoWorkspace({ storage, concept = false }) {
         </button>
       </form>
     )
+  if (!project && !error) return <PequenoLoader />
   if (!project)
     return (
       <p role="status" className="p-8">
-        {error || "Opening Pequeño…"}
+        {error}
         {error && (
           <button className={button} onClick={() => window.location.reload()}>
             Reload

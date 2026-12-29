@@ -1,5 +1,7 @@
 "use client"
 
+import PequenoLoader from "./PequenoLoader"
+
 import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
@@ -250,7 +252,7 @@ export default function OsShellLayout({ children }) {
     })
   }
 
-  if (loading) return <OsLoader />
+  if (loading) return isResidential ? <PequenoLoader /> : <OsLoader />
 
   if (!user) return null
 
