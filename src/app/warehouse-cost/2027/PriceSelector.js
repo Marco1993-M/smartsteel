@@ -29,25 +29,25 @@ export function SelectedBuildLink({ placement, className, children }) {
 
 export function PriceSelector({ scopeNames }) {
   const { kit, setWidth, setLength, scope, setScope, price } = useContext(Selection)
-  const field = "mt-1.5 block h-12 w-full cursor-pointer appearance-none rounded-lg border border-[#bfd3df] bg-white pl-3 pr-9 text-base font-semibold shadow-sm transition hover:border-[#0043f3] focus-visible:outline-2 focus-visible:outline-[#0043f3]"
+  const field = "mt-1.5 block min-w-0 h-12 w-full cursor-pointer appearance-none rounded-lg border border-[#bfd3df] bg-white pl-3 pr-9 text-base font-semibold sm:text-sm shadow-sm transition hover:border-[#0043f3] focus-visible:outline-2 focus-visible:outline-[#0043f3]"
   const arrow = <ChevronDown aria-hidden="true" size={18} className="pointer-events-none absolute bottom-[15px] right-3 text-[#0043f3]" />
   return (
     <>
-      <fieldset className="mt-5 grid grid-cols-2 gap-3 text-sm font-semibold sm:grid-cols-[1fr_1fr_2fr]">
+      <fieldset className="mt-5 grid grid-cols-2 gap-3 text-sm font-semibold sm:grid-cols-[1fr_1fr_2fr] lg:grid-cols-2 xl:grid-cols-[1fr_1fr_2.3fr]">
         <legend className="sr-only">Choose your Atlas warehouse</legend>
-        <label className="relative">Width
+        <label className="relative min-w-0">Width
           <select className={field} value={kit.width} onChange={e => setWidth(Number(e.target.value))}>
             {ATLAS_WAREHOUSE_WIDTH_OPTIONS.map(m => <option key={m} value={m}>{m} m</option>)}
           </select>
           {arrow}
         </label>
-        <label className="relative">Length
+        <label className="relative min-w-0">Length
           <select className={field} value={kit.length} onChange={e => setLength(Number(e.target.value))}>
             {ATLAS_LENGTH_OPTIONS.map(m => <option key={m} value={m}>{m} m</option>)}
           </select>
           {arrow}
         </label>
-        <label className="relative col-span-2 sm:col-span-1">Kit includes
+        <label className="relative min-w-0 col-span-2 sm:col-span-1 lg:col-span-2 xl:col-span-1">Kit includes
           <select className={field} value={scope} onChange={e => setScope(e.target.value)}>
             {Object.entries(scopeNames).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
           </select>
@@ -55,16 +55,15 @@ export function PriceSelector({ scopeNames }) {
         </label>
       </fieldset>
       <div aria-live="polite" aria-atomic="true" className="mt-4">
-        <p className="font-semibold">{kit.areaLabel} · Atlas {kit.productCode} · {kit.wallHeight} m eaves · ZAM steel</p>
+        <p className="text-sm text-[#526a78]">{kit.areaLabel} · Atlas {kit.productCode} · {kit.wallHeight} m eaves · ZAM steel</p>
         <p className="mt-2 flex flex-wrap items-baseline gap-x-4">
-          <strong className="text-4xl text-[#0043f3] sm:text-5xl">{rand(price.total / kit.area)}/m²</strong>
-          <span className="text-lg font-semibold">{price.label} excl. VAT</span>
+          <strong className="text-3xl tracking-tight sm:text-4xl">{rand(price.total / kit.area)}/m²</strong>
+          <span className="text-sm font-semibold">{price.label} total excl. VAT</span>
         </p>
         {scope === "fully_enclosed" && <p className="mt-2 text-sm">Both gable ends remain open.</p>}
       </div>
-      <div className="mt-5 flex flex-wrap items-center gap-4">
-        <SelectedBuildLink placement="hero" className="rounded-lg bg-[#0043f3] px-5 py-4 font-bold text-white hover:bg-[#001d2e]">View my {kit.areaLabel} build in 3D →</SelectedBuildLink>
-        <a href="#prices" className="py-2 font-bold text-[#0043f3] hover:underline">Compare six sizes ↓</a>
+      <div className="mt-5">
+        <SelectedBuildLink placement="hero" className="block rounded-xl bg-[#0043f3] px-3 py-3.5 text-center text-sm font-bold text-white hover:bg-[#001d2e]">View my {kit.areaLabel} build in 3D →</SelectedBuildLink>
       </div>
     </>
   )
