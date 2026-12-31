@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { enclosed, moveRun, valid, extendWalls } from "../src/lib/freeform.mjs"
+import { removeRoom, enclosed, moveRun, valid, extendWalls } from "../src/lib/freeform.mjs"
 
 const wall=(x,y,u,v,type="external")=>({a:{x,y},b:{x:u,y:v},type})
 const outline=[wall(0,0,12000,0),wall(12000,0,12000,8000),
@@ -191,3 +191,16 @@ const stepped=measure([...outline,wall(12000,0,17000,0),wall(17000,0,17000,4000)
 nearQuantity(stepped.gross,measured.gross+5*4.15)
 nearQuantity(stepped.perimeter,50.6)
 assert.ok(stepped.complex)
+
+// An end bedroom can be drawn as a wing or partitioned off a longer shell.
+for(const shell of [
+  [...outline,wall(7900,0,7900,8000,"partition")],
+  [...outline,wall(7900,0,7900,8000)]
+]) {
+  const spaces=enclosed(shell)
+  const kept=removeRoom(shell,spaces,spaces.find(s=>s.anchor.x>7900))
+  assert.equal(kept.length,4)
+  assert(kept.every(w=>w.type==="external"))
+  assert.equal(enclosed(kept)[0].w,7750)
+  assert.equal(enclosed(shell).length,2)
+}
