@@ -1,3 +1,4 @@
+import {roofPlan} from "./roofPlan.mjs"
 import {solid} from "./freeform.mjs"
 
 export const buildingDefaults={height:2700,slab:100,roof:"Gable",ridge:"Longest side",pitch:25,overhang:300,door:2100}
@@ -39,9 +40,11 @@ export function takeoff({walls,spaces,rooms,doors,exterior},spec=buildingDefault
   const floor=spec.slab/1000*shell.area
   const e=spec.overhang/1000
   const angle=spec.roof==="Flat"?0:spec.pitch*Math.PI/180
-  const roof=(shell.area+shell.perimeter*e+4*e*e)/Math.cos(angle)
+  const plan=roofPlan(walls,spec,rooms)
+  const roof=plan.wings.length?plan.area:(shell.area+shell.perimeter*e+4*e*e)/Math.cos(angle)
   const span=spec.ridge==="Horizontal"?shell.depth:spec.ridge==="Vertical"?shell.width:Math.min(shell.width,shell.depth)
-  const gable=spec.roof==="Gable" && shell.rectangle?span*span*Math.tan(angle)/2:0
+  const gable=plan.wings.length?plan.totals.gable:
+    spec.roof==="Gable" && shell.rectangle?span*span*Math.tan(angle)/2:0
   let outside=0,internal=0,windows=0,externalDoors=0,internalDoors=0,tooHigh=false
   for(const d of exterior.openings) {
     const o=d.opening
@@ -57,6 +60,6 @@ export function takeoff({walls,spaces,rooms,doors,exterior},spec=buildingDefault
   }
   const cladding=shell.perimeter*height+gable-outside
   const lining=inside*height-outside-2*internal
-  return {net,gross:shell.area,perimeter:shell.perimeter,floor,roof,gable,cladding,lining,
+  return {net,gross:shell.area,perimeter:shell.perimeter,floor,roof,roofPlan:plan,gable,cladding,lining,
     windows,externalDoors,internalDoors,outside,complex:!shell.rectangle,tooHigh}
 }
