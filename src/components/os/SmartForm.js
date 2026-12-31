@@ -1,3 +1,4 @@
+import {conceptPaper} from "../../lib/pequenoConcept"
 import {useRef,useState} from "react"
 import {Star, Copy, Plus} from "lucide-react"
 import FreeformPlan from "./FreeformPlan"
@@ -34,7 +35,7 @@ async function sheetFile(svg,name) {
     canvas.width=3600
     canvas.height=2400
     const ctx=canvas.getContext("2d")
-    ctx.fillStyle="white"
+    ctx.fillStyle=conceptPaper
     ctx.fillRect(0,0,3600,2400)
     ctx.drawImage(image,0,0)
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"))

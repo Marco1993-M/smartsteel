@@ -9,10 +9,40 @@ import { DoorLayer, ConnectionEditor } from "./FreeformDoors"
 import { connectRooms } from "../../lib/freeformDoors.mjs"
 import { matchRooms } from "../../lib/freeformFurniture.mjs"
 import { useMemo, useRef, useState } from "react"
-import { usePlanView } from "./usePlanView"
+import {conceptPaper} from "../../lib/pequenoConcept"
+import { fittedView, usePlanView } from "./usePlanView"
 import { Ruler, DoorOpen, Hand, Maximize2, Minimize2, Plus, Minus, BedDouble, Scan, MousePointer2, Pencil, SplitSquareHorizontal, Undo2, Redo2, Trash2 } from "lucide-react"
 import { library as roomLibrary } from "../../lib/smartLayout.mjs"
 import { along, contains, enclosed, lengthOf, moveRun, solid, extendWalls, roomEdges, resizeRoom } from "../../lib/freeform.mjs"
+
+// Embed the drafting styles in the SVG so the exported sheet uses the same ink.
+const planStyle=`
+  .pequeno-proof [data-free-wall] rect {fill:#252621}
+  .pequeno-proof [data-free-wall="partition"] rect {fill:#494943}
+  .pequeno-proof [data-space] [stroke]:not([stroke="none"]) {stroke:#85847d}
+  .pequeno-proof [data-space] [stroke-width] {stroke-width:.015}
+  .pequeno-proof [data-space] [fill]:not([fill="none"]),
+  .pequeno-proof [data-open-zone] rect,
+  .pequeno-proof [data-free-door] rect[fill="white"],
+  .pequeno-proof [data-opening] rect:not([fill="transparent"]) {fill:${conceptPaper}}
+  .pequeno-proof [data-open-zone] path {display:none}
+  .pequeno-proof [data-free-door], .pequeno-proof [data-opening] {stroke:#66665f;stroke-width:.018}
+  .pequeno-proof [data-free-door] path, .pequeno-proof [data-opening] path {stroke-width:.023}
+  .pequeno-proof [data-free-door] path[d*=" A"], .pequeno-proof [data-opening] path[d*=" A"] {stroke-width:.012;stroke:#89887e}
+  .pequeno-proof [data-dimensions] {stroke:#ff5b36;fill:#cf4828;font-family:monospace}
+  .pequeno-proof [data-dimensions] text {stroke:none}
+`
+
+function PlanTag({room,space,scale}) {
+  const name=room.name.toUpperCase()
+  const rotated=space.h>space.w && space.w<2600
+  const span=rotated?space.h:space.w
+  const size=Math.min(215*scale,span*.87/(name.length*.78))
+  return <g fontFamily="Arial, sans-serif" fontSize={size} stroke={conceptPaper} strokeWidth={size*.2}>
+    <text y={-size*.22} fontWeight="600" letterSpacing={size*.09} fill="#d44825">{name}</text>
+    <text y={size*1.12} fontFamily="monospace" fontSize={size*.88} fill="#55554e">{room.area.toFixed(2)} m²</text>
+  </g>
+}
 
 const library={passage:["Passage","Circulation"],...roomLibrary}
 const ink="#24313a",orange="#ff5b36"
@@ -91,7 +121,8 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const saved=history[index],walls=ghost||saved.walls
   const camera=usePlanView(walls)
   const {view,hand,expanded}=camera
-  const {scale}=view
+  const [presentation,present]=useState(print)
+  const scale=presentation?fittedView(walls).scale:view.scale
   const [furniture,toggleFurniture]=useState(initial?.display?.furniture??true)
   const [clearances,toggleClearances]=useState(!print && !!initial?.display?.clearances)
   const spaces=useMemo(()=>enclosed(walls),[walls])
@@ -260,29 +291,30 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const sizes=kind && kind!=="passage" && library[kind][2].map(n=>n*1000).sort((a,b)=>a-b)
   const dims=chosen && [chosen.w,chosen.h].sort((a,b)=>a-b)
   const warning=sizes && (dims[0]<sizes[0] || dims[1]<sizes[1])
-  const drawing=<svg ref={camera.svg} style={expanded?{height:"calc(100dvh - 130px)"}:undefined} tabIndex={0} role="application" aria-label={print?"Plan proof":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*scale} ${16000*scale}`}
-          className={`block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
-          onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={key}>
-          {!print && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
+  const drawing=<svg ref={camera.svg} style={{height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
+          className={`${presentation?"pequeno-proof":""} block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand||presentation?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
+          onPointerDown={presentation?e=>camera.begin(e,true):down} onPointerMove={presentation?camera.move:move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={presentation?undefined:key}>
+          {presentation && <><style>{planStyle}</style><rect x={view.x} y={view.y} width={24000*view.scale} height={16000*view.scale} fill={conceptPaper}/></>}
+          {!presentation && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
           <rect x={view.x-24000*scale} y={view.y-16000*scale} width={72000*scale} height={48000*scale} fill="url(#metreDots)"/></>}
-          {dimensions && <FreeformDimensions walls={walls} scale={scale}/>}
+          {dimensions && <FreeformDimensions walls={walls} scale={scale} presentation={presentation}/>}
           {spaces.map((s,i)=><g key={i} data-space={i}>
-            {s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"}/>)}
+            {!presentation && s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"}/>)}
             {furniture && fits[i]?.layout.placement && <g transform="scale(1000)">
-              <FurnitureDrawing layout={fits[i].layout} clearances={clearances && (!chosen || room===i)}/>
+              <FurnitureDrawing layout={fits[i].layout} clearances={!presentation && clearances && (!chosen || room===i)}/>
             </g>}
           </g>)}
-          {walls.map((w,i)=><Wall key={i} wall={w} active={selected===i} scale={scale}/>)}
-          <DoorLayer doors={doors} enabled={!editing && !hand && mode==="select"} active={connection}
+          {(presentation?[...walls].sort((a,b)=>Number(a.type==="external")-Number(b.type==="external")):walls).map((w,i)=><Wall key={i} wall={w} active={!presentation && selected===i} scale={scale}/>)}
+          <DoorLayer doors={doors} enabled={!presentation && !editing && !hand && mode==="select"} active={connection}
             preview={previewDoor} commit={adjustDoor} select={d=>{
               select(null);choose(d.key);pick(rooms.indexOf(d.sides[d.side===-1?0:1]))
             }}/>
           <g transform="scale(1000)">
             <OpeningLayer plan={exterior} edit={editing&&!hand?edit:null} draft={draft} locked={[]}
-              dragging={{enabled:!hand && mode==="select",change:movingOpening,preview:slide,
+              dragging={{enabled:!presentation && !hand && mode==="select",change:movingOpening,preview:slide,
                 commit:({opening})=>saveOpenings([...items.filter(o=>o.id!==opening.id),opening])}}/>
           </g>
-          {furniture && !editing && !hand && mode==="select" && fits.map((fit,i)=>{
+          {!presentation && furniture && !editing && !hand && mode==="select" && fits.map((fit,i)=>{
             const island=fit?.layout.placement?.island
             if(!island?.length) return null
             return <rect key={i} transform={`translate(${island.cx*1000} ${island.cy*1000}) rotate(${island.angle})`}
@@ -294,39 +326,49 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
             transform={`translate(${s.anchor.x} ${s.anchor.y}) rotate(${s.h>s.w && s.w<2600?-90:0})`}
             fill={ink} stroke="white" strokeWidth={78*scale} strokeLinejoin="round" textAnchor="middle" paintOrder="stroke">
+            {presentation?<PlanTag room={rooms[i]} space={s} scale={scale}/>:<>
             <text y={-45*scale} fontSize={320*scale} fontWeight="600">{rooms[i].name}</text>
-            <text y={330*scale} fontSize={280*scale}>{area(rooms[i].area)}</text>
+            <text y={330*scale} fontSize={280*scale}>{area(rooms[i].area)}</text></>}
           </g>)}
           {!hand && start && distance>0 && <Wall wall={{type:mode,a:start,b:target}} active scale={scale}/>}
-          {!hand && mode!=="select" && (target||cursor) && <circle cx={(target||cursor).x} cy={(target||cursor).y} r={115*scale} fill={orange}/>}
+          {!presentation && !hand && mode!=="select" && (target||cursor) && <circle cx={(target||cursor).x} cy={(target||cursor).y} r={115*scale} fill={orange}/>}
         </svg>
   if(print) return drawing
   return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
     <div className="sticky top-0 z-20 mt-4 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+      <div className="flex rounded-lg bg-slate-200/70 p-0.5">
+        {["Edit","Presentation"].map((label,i)=><button key={label} type="button" className={button}
+          aria-pressed={presentation===Boolean(i)} onClick={()=>{
+            if(presentation===Boolean(i)) return
+            stop();camera.setHand(false);present(Boolean(i))
+            if(i) camera.fit()
+          }}>{label}</button>)}
+      </div>
+      {!presentation && <>
       {tools.map(([id,name,Icon])=><button key={id} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/>{name}</button>)}
       <button className={button} onClick={()=>{stop();camera.setHand(false);modeTo("external");tell("Start on an existing wall or in open space. Draw back to a wall to close the wing.")}}><Plus size={15}/>New wing</button>
       <button className={button} disabled={!wall} onClick={remove}><Trash2 size={15}/>Remove</button>
-      <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button>
+      <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button></>}
       <button className={button} aria-pressed={dimensions} onClick={()=>{setDimensions(!dimensions);persist(saved,{dimensions:!dimensions})}}><Ruler size={16}/>Dimensions</button>
       <button className={button} aria-pressed={furniture} onClick={()=>{toggleFurniture(!furniture);persist(saved,{furniture:!furniture})}}><BedDouble size={16}/>Furniture</button>
-      <button className={button} aria-pressed={clearances && furniture} onClick={()=>{persist(saved,{clearances:!clearances || !furniture,furniture:true});toggleClearances(!clearances || !furniture);toggleFurniture(true)}}><Scan size={16}/>Clearances</button>
+      {!presentation && <button className={button} aria-pressed={clearances && furniture} onClick={()=>{persist(saved,{clearances:!clearances || !furniture,furniture:true});toggleClearances(!clearances || !furniture);toggleFurniture(true)}}><Scan size={16}/>Clearances</button>}
       <div className="ml-auto flex">
-        <button className={button} aria-label="Pan" aria-pressed={hand} onClick={()=>camera.setHand(!hand)}><Hand size={16}/></button>
+        {!presentation && <button className={button} aria-label="Pan" aria-pressed={hand} onClick={()=>camera.setHand(!hand)}><Hand size={16}/></button>}
         <button className={button} aria-label="Zoom out" onClick={()=>camera.zoom(1.25)}><Minus size={16}/></button>
         <button className={button} onClick={camera.fit}>Fit</button>
         <button className={button} aria-label="Zoom in" onClick={()=>camera.zoom(.8)}><Plus size={16}/></button>
         <button className={button} aria-label={expanded?"Exit full screen":"Full screen"} onClick={()=>camera.expand(!expanded)}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
-        {[-1,1].map(step=><button key={step} aria-label={step<0?"Undo Smart Form":"Redo Smart Form"} className={button}
+        {!presentation && [-1,1].map(step=><button key={step} aria-label={step<0?"Undo Smart Form":"Redo Smart Form"} className={button}
           disabled={!history[index+step]} onClick={()=>{stop();persist(history[index+step]);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
       </div>
     </div>
-    <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} spec={saved.spec}
-      update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}/>
-    <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]">
+    {!presentation && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} spec={saved.spec}
+      update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}/>}
+    <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
         {drawing}
       </div>
-      <div className="space-y-4 text-xs leading-5 text-slate-600">
+      <div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
         <div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>
         {links.filter(d=>d.invalid).map(d=><p key={d.key} role="alert">Check connection · {d.sides.map(s=>s.name).join(" – ")}</p>)}
         {fits.map((fit,i)=>fit?.layout.islandWarning && <p key={i} role="alert" className="text-[#ab3218]">{fit.layout.islandWarning}</p>)}
@@ -377,7 +419,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           <p className="mt-2">Scroll to zoom. Drag empty space in Select or Shift-drag anywhere to pan. Fit shows all wings.</p>
           <p className="mt-2">For a passage, enclose the strip with partitions and assign Passage under Room function.</p>
         </div>
-        <p>Local sketch · Kept while this page stays open.</p>
+        {!onSave && <p>Local sketch · Kept while this page stays open.</p>}
       </div>
     </div>
   </div>

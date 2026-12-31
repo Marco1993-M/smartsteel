@@ -14,17 +14,17 @@ function elevation(walls,k,sign) {
   return [...visible].sort((a,b)=>a[0]-b[0])
 }
 
-function Chain({marks,base,sign,scale,overall}) {
+function Chain({marks,base,sign,scale,overall,presentation}) {
   const y=base+sign*(75+2000+(overall?650*scale:0))
-  const tick=85*scale
+  const tick=(presentation?65:85)*scale
   return <g>
-    <path d={`M${marks[0][0]} ${y}H${marks.at(-1)[0]}`} strokeWidth={14*scale}/>
+    <path d={`M${marks[0][0]} ${y}H${marks.at(-1)[0]}`} strokeWidth={(presentation?10:14)*scale}/>
     {marks.map(([x,face],i)=>{
       const span=i?x-marks[i-1][0]:0
-      const size=Math.min(255*scale,span/(String(Math.round(span)).length*.62+.4))
+      const size=Math.min((presentation?205:255)*scale,span/(String(Math.round(span)).length*.62+.4))
       return <g key={x}>
-        <path d={`M${x} ${face+sign*145*scale}V${y+sign*130*scale}`} strokeWidth={11*scale} opacity=".55"/>
-        <path d={`M${x-tick} ${y+tick}l${2*tick} ${-2*tick}`} strokeWidth={30*scale}/>
+        <path d={`M${x} ${face+sign*145*scale}V${y+sign*130*scale}`} strokeWidth={(presentation?8:11)*scale} opacity=".55"/>
+        <path d={`M${x-tick} ${y+tick}l${2*tick} ${-2*tick}`} strokeWidth={(presentation?20:30)*scale}/>
         {size>=150*scale && <text x={x-span/2} y={y-90*scale} textAnchor="middle" fontSize={size}
           stroke="white" strokeWidth={60*scale} paintOrder="stroke">{Math.round(span)}</text>}
       </g>
@@ -32,7 +32,7 @@ function Chain({marks,base,sign,scale,overall}) {
   </g>
 }
 
-export default function FreeformDimensions({walls,scale}) {
+export default function FreeformDimensions({walls,scale,presentation}) {
   return <g data-dimensions="mm" pointerEvents="none" stroke="#344956" fill="#24313a">
     {["x","y"].flatMap(k=>[-1,1].map(sign=>{
       const points=elevation(walls,k,sign)
@@ -42,8 +42,8 @@ export default function FreeformDimensions({walls,scale}) {
       const marks=vertical?points.map(([a,b])=>[-a,b]).reverse():points
       const first=marks[0],last=marks.at(-1)
       return <g key={k+sign} transform={vertical?"rotate(-90)":undefined}>
-        <Chain marks={marks} base={base} sign={sign} scale={scale}/>
-        <Chain marks={[[first[0]-75,base],[last[0]+75,base]]} base={base} sign={sign} scale={scale} overall/>
+        <Chain presentation={presentation} marks={marks} base={base} sign={sign} scale={scale}/>
+        <Chain presentation={presentation} marks={[[first[0]-75,base],[last[0]+75,base]]} base={base} sign={sign} scale={scale} overall/>
       </g>
     }))}
   </g>
