@@ -1,0 +1,193 @@
+import {solid,contains} from "./freeform.mjs"
+
+// All geometry is built in plan millimetres. Convert to metres only at the renderer.
+const paper="#fffdf7", edge="#ece8df", frame="#3c4142", glass="#82979c"
+const corners=({x,y,w,h})=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
+function clip(poly,distance) {
+  const out=[]
+  poly.forEach((a,i)=>{
+    const b=poly[(i+1)%poly.length],u=distance(...a),v=distance(...b)
+    if(u>=0) out.push(a)
+    if((u>=0)!==(v>=0)) out.push(a.map((n,k)=>n+(b[k]-n)*u/(u-v)))
+  })
+  return out
+}
+
+// Roof height is the lower envelope of the pitched planes. A clipped cell
+// can straddle a ridge or a hip, so split it before making triangles.
+export function roofPlanes({base,config,vertical}) {
+  const {height,pitch,roof,reverse}=config
+  const slope=Math.tan(pitch*Math.PI/180)
+  const ends=[(x,y)=>height+(y-base.y+75)*slope,(x,y)=>height+(base.y+base.h+75-y)*slope]
+  const sides=[x=>height+(x-base.x+75)*slope,x=>height+(base.x+base.w+75-x)*slope]
+  const pair=vertical?sides:ends
+  if(roof==="Flat") return [()=>height]
+  if(roof==="Hip") return [...ends,...sides]
+  if(roof==="Gable") return pair
+  return [pair[Number(vertical===reverse)]]
+}
+
+export function smartModel({walls,roofs,doors,exterior,spec}) {
+  const layers={body:[],roof:[]}
+  const wingData=roofs.wings.map(w=>({...w,planes:roofPlanes(w)}))
+  const thickness=spec?.slab??100,defaultHeight=spec?.height??2700
+  let finish
+  function prism(layer,poly,bottom,top,color,covering) {
+    if(poly.length<3) return
+    const row=f=>poly.map(([x,y])=>[x,typeof f==="number"?f:f(x,y),y])
+    const lower=row(bottom),upper=row(top)
+    const solidId=layers[layer].length
+    const tri=(a,b,c)=>layers[layer].push({points:[a,b,c],color,solidId,covering,finish:color===paper?finish:undefined})
+    for(let i=2;i<poly.length;i++) {
+      tri(upper[0],upper[i],upper[i-1])
+      tri(lower[0],lower[i-1],lower[i])
+    }
+    lower.forEach((a,i)=>{
+      const j=(i+1)%lower.length
+      tri(a,upper[i],upper[j]);tri(a,upper[j],lower[j])
+    })
+  }
+  const block=(layer,r,lo,hi,color)=>prism(layer,corners(r),lo,hi,color)
+  for(const wing of wingData) {
+    finish=wing.config.finish
+    const {base,config,planes,vertical}=wing
+    const pad={x:base.x-75,y:base.y-75,w:base.w+150,h:base.h+150}
+    block("body",pad,-thickness,0,"#d8d2c5")
+    const parapet=config.roof==="Parapet"
+    const level=(x,y)=>Math.min(...planes.map(f=>f(x,y)))
+    for(const cell of wing.cells) for(const plane of planes) {
+      let shape=corners(cell)
+      if(parapet) {
+        shape=clip(shape,x=>x-base.x-35)
+        shape=clip(shape,x=>base.x+base.w-35-x)
+        shape=clip(shape,(_,y)=>y-base.y-35)
+        shape=clip(shape,(_,y)=>base.y+base.h-35-y)
+      }
+      for(const other of planes) if(other!==plane) shape=clip(shape,(x,y)=>other(x,y)-plane(x,y))
+      if(shape.length<3) continue
+      prism("roof",shape,plane,(x,y)=>plane(x,y)+105,parapet?"#c9c6be":"#f4f1e9",config.covering)
+      if(config.roof==="Gable"||config.roof==="Hip") {
+        const axis=vertical?0:1,centre=vertical?base.x+base.w/2:base.y+base.h/2
+        let cap=clip(clip(shape,(...p)=>p[axis]-centre+105),(...p)=>centre+105-p[axis])
+        cap=clip(clip(cap,(...p)=>p[1-axis]-wing.ridgeStart),(...p)=>wing.ridgeEnd-p[1-axis])
+        prism("roof",cap,(x,y)=>plane(x,y)+105,(x,y)=>plane(x,y)+155,"#d5d2ca")
+      }
+      if(["Standing seam","IBR"].includes(config.covering)) {
+        const axis=vertical?1:0,step=config.covering==="IBR"?180:420
+        const start=vertical?base.y:base.x,values=shape.map(p=>p[axis])
+        for(let k=start+Math.ceil((Math.min(...values)-start)/step)*step;k<Math.max(...values);k+=step) {
+          const rib=clip(clip(shape,(...p)=>p[axis]-k),(...p)=>k+19-p[axis])
+          prism("roof",rib,(x,y)=>plane(x,y)+104,(x,y)=>plane(x,y)+139,"#e5e1d9")
+        }
+      }
+    }
+    // At a continuous façade, terminate both parapet finishes on the same
+    // centreline as the wall below. Include the return at the corner.
+    const parapetPad={...pad}
+    if(parapet) for(const [axis,size,cross,length] of [["x","w","y","h"],["y","h","x","w"]]) {
+      for(const other of wingData) {
+        const b=other.base
+        if(other===wing || other.config.roof!=="Parapet") continue
+        if(b[cross]!==base[cross] && b[cross]+b[length]!==base[cross]+base[length]) continue
+        if(b[axis]+b[size]===base[axis]) parapetPad[axis]=base[axis]
+        if(base[axis]+base[size]===b[axis]) parapetPad[size]=b[axis]-pad[axis]
+      }
+      parapetPad[size]-=parapetPad[axis]-pad[axis]
+    }
+    // Infill and parapets remain part of the removable roof assembly.
+    for(const alongX of [true,false]) for(const far of [false,true]) {
+      const n=alongX?"y":"x",k=alongX?"x":"y",size=alongX?"w":"h"
+      const line=base[n]+(far?base[alongX?"h":"w"]:0)
+      const run={...pad,[n]:line-75,[alongX?"h":"w"]:150}
+      if(parapet) {
+        const top=config.height+wing.rise+config.parapet
+        const skin={...run}
+        for(const [axis,size] of [["x","w"],["y","h"]]) {
+          skin[axis]=Math.max(run[axis],parapetPad[axis])
+          skin[size]=Math.min(run[axis]+run[size],parapetPad[axis]+parapetPad[size])-skin[axis]
+        }
+        block("roof",skin,config.height-2,top,paper)
+        block("roof",{...run,[n]:line-84,[alongX?"h":"w"]:168},top,top+18,"#858587")
+        block("roof",{...run,[n]:line-99,[alongX?"h":"w"]:198,[k]:pad[k]-24,[size]:pad[size]+48},top+18,top+53,edge)
+      } else if(config.roof!=="Flat" && config.roof!=="Hip") {
+        for(const plane of planes) {
+          let shape=corners(run)
+          for(const other of planes) if(other!==plane) shape=clip(shape,(x,y)=>other(x,y)-plane(x,y))
+          if(shape.some(p=>level(...p)>config.height+.01)) prism("roof",shape,config.height,plane,paper)
+        }
+      }
+      finish=config.finish
+      // Close the exposed end of a roof split even if no wall exists below.
+      if(wing.split && !walls.some(w=>w.a[n]===line && w.b[n]===line && Math.min(w.a[k],w.b[k])<=base[k] && Math.max(w.a[k],w.b[k])>=base[k]+base[size]) && line===wing.whole[n]+wing.split.offset && (wing.split.axis==="Horizontal")===alongX && far) {
+        const next=wingData.find(w=>w.parent===wing.parent && w!==wing)
+        if(next && next.config.height!==config.height) {
+          finish=(next.config.height>config.height?next:wing).config.finish
+          const z=next.config.height
+          block("roof",{...run,[k]:base[k],[size]:base[size]},Math.min(z,config.height),Math.max(z,config.height),paper)
+        }
+      }
+    }
+  }
+  const holes=[...doors,...exterior.openings]
+  for(const wall of walls) {
+    const vertical=wall.a.x===wall.b.x
+    const [k,n,size,depth]=vertical?["y","x","h","w"]:["x","y","w","h"]
+    const line=wall.a[n],r=solid(wall)
+    const start=r[k],end=start+r[size]
+    const strip=(a,b,d=r[depth])=>({...r,[k]:a,[size]:b-a,[n]:line-d/2,[depth]:d})
+    const openings=holes.filter(d=>d.vertical===vertical && Math.abs(d[n]*1000-line)<1)
+      .map(d=>({d,a:Math.round((d[k]-d.len/2)*1000),b:Math.round((d[k]+d.len/2)*1000)}))
+      .filter(o=>o.b>start && o.a<end)
+    const breaks=[start,end,...openings.flatMap(o=>[o.a,o.b]),...wingData.flatMap(w=>[w.base[k],w.base[k]+w.base[size]])]
+    const cuts=[...new Set(breaks.filter(v=>v>=start&&v<=end))].sort((a,b)=>a-b)
+    for(let i=1;i<cuts.length;i++) {
+      const a=cuts[i-1],b=cuts[i],mid=(a+b)/2
+      const adjacent=wingData.filter(w=>contains(w.base,{[n]:line,[k]:Math.min(end-75,Math.max(start+75,mid))}))
+      finish=wall.type==="external"?adjacent.reduce((best,w)=>!best||w.config.height>best.config.height?w:best,null)?.config.finish:undefined
+      const height=adjacent.length?Math.max(...adjacent.map(w=>w.config.height)):defaultHeight
+      const hole=openings.find(o=>mid>=o.a&&mid<=o.b)
+      const fill=(bottom,top)=>{if(top>bottom) block("body",strip(a,b),bottom,top,paper)}
+      if(!hole) {fill(0,height);continue}
+      const {d}=hole
+      if(d.kind==="Zone") continue
+      const o=d.opening
+      const sill=o?.sill??0,head=Math.min(height,sill+(o?.height??spec?.door??2100))
+      fill(0,Math.min(height,sill))
+      if(head<height) block("roof",strip(a,b),head,height,paper)
+      if(!o||head<=sill) continue
+      // Build recessed aluminium profiles, keeping the face behind the outer reveal.
+      const panel=(lo,hi,color,depth=68,l=a,u=b,offset=0)=>{
+        if(u<=l||hi<=lo) return
+        block("body",{...strip(l,u,depth),[n]:line-depth/2+offset},lo,hi,color)
+      }
+      const garage=o.kind==="Sectional",door=o.kind==="Hinged"
+      const sign=d.sides?.[0]?1:-1
+      const reveal=-sign*12
+      if(garage) {
+        const rows=Math.max(1,Math.round((head-sill)/450))
+        panel(sill,head,frame,22,a,b,reveal-sign*18)
+        for(let j=0;j<rows;j++) {
+          const level=sill+(head-sill)*j/rows
+          panel(level+7,level+(head-sill)/rows-7,"#a9a9a4",46,a,b,reveal)
+        }
+      } else if(door) {
+        panel(sill,head,"#ad9379",48,a,b,reveal)
+        const pull=hole.b-155
+        if(pull>a && pull<b) panel(sill+720,Math.min(sill+1340,head),frame,56,pull,pull+28,sign*38)
+      } else {
+        panel(sill,head,glass,12,a,b,reveal)
+        if(sill>45) panel(sill-35,sill,edge,192,a,b,sign*12)
+      }
+      panel(sill,sill+48,frame,72,a,b,reveal)
+      panel(head-55,head,frame,72,a,b,reveal)
+      for(let j=0;j<=o.panels;j++){
+        const x=hole.a+(hole.b-hole.a)*j/o.panels
+        const half=j===0||j===o.panels?55:24
+        const l=Math.max(a,x-half),u=Math.min(b,x+half)
+        panel(sill,head,frame,76,l,u,reveal)
+        if(!garage && !door) panel(sill+48,head-55,"#606464",9,l,u,reveal+sign*42)
+      }
+    }
+  }
+  return layers
+}
