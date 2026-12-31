@@ -32,12 +32,12 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
   const wingData=roofs.wings.map(w=>({...w,planes:roofPlanes(w)}))
   const thickness=spec?.slab??100,defaultHeight=spec?.height??2700
   let finish
-  function prism(layer,poly,bottom,top,color,covering) {
+  function prism(layer,poly,bottom,top,color,covering,roofKey) {
     if(poly.length<3) return
     const row=f=>poly.map(([x,y])=>[x,typeof f==="number"?f:f(x,y),y])
     const lower=row(bottom),upper=row(top)
     const solidId=layers[layer].length
-    const tri=(a,b,c)=>layers[layer].push({points:[a,b,c],color,solidId,covering,finish:color===paper?finish:undefined})
+    const tri=(a,b,c)=>layers[layer].push({points:[a,b,c],color,solidId,covering,roofKey,finish:color===paper?finish:undefined})
     for(let i=2;i<poly.length;i++) {
       tri(upper[0],upper[i],upper[i-1])
       tri(lower[0],lower[i-1],lower[i])
@@ -65,14 +65,14 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
       }
       for(const other of planes) if(other!==plane) shape=clip(shape,(x,y)=>other(x,y)-plane(x,y))
       if(shape.length<3) continue
-      prism("roof",shape,plane,(x,y)=>plane(x,y)+105,parapet?"#c9c6be":"#f4f1e9",config.covering)
+      prism("roof",shape,plane,(x,y)=>plane(x,y)+105,parapet?"#c9c6be":"#f4f1e9",config.covering,wing.key)
       if(config.roof==="Gable"||config.roof==="Hip") {
         const axis=vertical?0:1,centre=vertical?base.x+base.w/2:base.y+base.h/2
         let cap=clip(clip(shape,(...p)=>p[axis]-centre+105),(...p)=>centre+105-p[axis])
         cap=clip(clip(cap,(...p)=>p[1-axis]-wing.ridgeStart),(...p)=>wing.ridgeEnd-p[1-axis])
-        prism("roof",cap,(x,y)=>plane(x,y)+105,(x,y)=>plane(x,y)+155,"#d5d2ca")
+        prism("roof",cap,(x,y)=>plane(x,y)+105,(x,y)=>plane(x,y)+155,"#d5d2ca",undefined,wing.key)
       }
-      if(["Standing seam","IBR"].includes(config.covering)) {
+      if(["Standing seam","IBR"].includes(config.covering,wing.key)) {
         const axis=vertical?1:0,step=config.covering==="IBR"?180:420
         const start=vertical?base.y:base.x,values=shape.map(p=>p[axis])
         for(let k=start+Math.ceil((Math.min(...values)-start)/step)*step;k<Math.max(...values);k+=step) {
