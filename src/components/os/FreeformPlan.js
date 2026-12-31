@@ -1,3 +1,5 @@
+import dynamic from "next/dynamic"
+import Elevations from "./Elevations"
 import {RoofDrawing,RoofPanel} from "./RoofPlan"
 import {roofPlan,rememberRoofs} from "../../lib/roofPlan.mjs"
 import LoungeControls from "./LoungeControls"
@@ -21,6 +23,8 @@ import { fittedView, usePlanView } from "./usePlanView"
 import { Layers, Ruler, DoorOpen, Hand, Maximize2, Minimize2, Plus, Minus, BedDouble, Scan, MousePointer2, Pencil, SplitSquareHorizontal, Undo2, Redo2, Trash2 } from "lucide-react"
 import { library as roomLibrary } from "../../lib/smartLayout.mjs"
 import { removeRoom, along, contains, enclosed, lengthOf, moveRun, solid, extendWalls, roomEdges, resizeRoom } from "../../lib/freeform.mjs"
+
+const SmartModel=dynamic(()=>import("./SmartModel"),{ssr:false,loading:()=><p className="py-12 text-center text-sm">Preparing Smart 3D…</p>})
 
 function PlanTag({room,space,scale}) {
   const name=room.name.toUpperCase()
@@ -110,6 +114,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const saved=history[index],walls=ghost||saved.walls
   const camera=usePlanView(walls)
   const {view,hand,expanded}=camera
+  const [model,setModel]=useState(print?0:initial?.previewElevations?3:initial?.previewModel?4:0)
   const [roof,setRoof]=useState(!print && !!initial?.previewRoof)
   const [roofKey,selectRoof]=useState("")
   const [presentation,present]=useState(print)
@@ -186,14 +191,15 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     }
     commit(saved.walls,saved.tags,saved.connections,saved.openings,{...spec,roofBreaks,roofs:overrides})
   }
-  function changeRoof(patch) {
+  function changeRoof(patch,key=activeRoof.key) {
     const spec=saved.spec??buildingDefaults
     const overrides={...spec.roofs}
     if(patch) {
-      const values={...overrides[activeRoof.key],...patch}
-      overrides[activeRoof.key]=Object.fromEntries(Object.entries(values).filter(([,v])=>v!=null))
+      const values={...overrides[key],...patch}
+      overrides[key]=Object.fromEntries(Object.entries(values).filter(([,v])=>v!=null))
     }
-    else delete overrides[activeRoof.key]
+    else if(overrides[key]?.finish) overrides[key]={finish:overrides[key].finish}
+    else delete overrides[key]
     commit(saved.walls,saved.tags,saved.connections,saved.openings,{...spec,roofs:overrides})
   }
   const layout=fits[room]?.layout
@@ -385,7 +391,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const drawing=<svg ref={camera.svg} style={{...(presentation?penSet(paperMM):{}),height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation||roof?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":roof?"Roof plan drawing":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
           className={`${presentation?"pequeno-proof":""} block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand||presentation?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
           onPointerDown={roof?e=>camera.begin(e,e.target===e.currentTarget):presentation?e=>camera.begin(e,true):down} onPointerMove={roof||presentation?camera.move:move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={roof||presentation?undefined:key}>
-          {roof?<><style>{planStyle}</style>
+          {model?null:roof?<><style>{planStyle}</style>
             <g className="pequeno-proof" style={penSet(paperMM)}><FreeformDimensions walls={walls} scale={scale} presentation/></g>
             <RoofDrawing plan={roofs} active={activeRoof} select={selectRoof} scale={scale} hand={hand}/>
           </>:<>
@@ -439,14 +445,15 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   if(print) return drawing
   return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
     <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-sm">
-      <div className="flex rounded-lg bg-slate-200/70 p-0.5">
-        {["Edit","Roof Plan","Presentation"].map((label,i)=><button key={label} type="button" className={button}
-          aria-pressed={(roof?1:presentation?2:0)===i} onClick={()=>{
-            if((roof?1:presentation?2:0)===i) return
-            stop();camera.setHand(false);setRoof(i===1);present(i===2)
+      <div className="flex flex-wrap rounded-lg bg-slate-200/70 p-0.5">
+        {["Edit","Roof Plan","Presentation","Elevations","Smart 3D"].map((label,i)=><button key={label} type="button" className={button}
+          aria-pressed={(model||(roof?1:presentation?2:0))===i} onClick={()=>{
+            if((model||(roof?1:presentation?2:0))===i) return
+            stop();camera.setHand(false);setRoof(i===1);present(i===2);setModel(i>=3?i:0)
             if(i) camera.fit()
           }}>{label}</button>)}
       </div>
+      {!model && <>
       {!presentation && !roof && <>
       <div className="flex items-center gap-0.5 border-l border-slate-200 pl-1">
       {tools.map(([id,name,Icon])=><button key={id} title={name} aria-label={name} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/><span className="hidden xl:inline">{name}</span></button>)}
@@ -473,8 +480,12 @@ export default function FreeformPlan({initial,onSave,print=false}) {
         {!presentation && [-1,1].map(step=><button key={step} aria-label={step<0?"Undo Smart Form":"Redo Smart Form"} className={button}
           disabled={!history[index+step]} onClick={()=>{stop();persist(history[index+step]);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
       </div>
+      </>}
     </div>
-    {!presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior,tags}} spec={saved.spec}
+    {model===3 && <Elevations {...{walls,roofs,doors,exterior,expanded}} spec={saved.spec} expand={camera.expand} update={changeRoof}/>}
+    {model===4 && <SmartModel {...{walls,roofs,doors,exterior,expanded}} expand={camera.expand} spec={saved.spec}/>}
+    <div hidden={!!model}>
+    {!model && !presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior,tags}} spec={saved.spec}
       update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
@@ -544,6 +555,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
         </div>
         {!onSave && <p>Local sketch · Kept while this page stays open.</p>}
       </div>}
+    </div>
     </div>
   </div>
 }
