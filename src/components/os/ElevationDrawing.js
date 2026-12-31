@@ -21,35 +21,62 @@ function hull(points) {
   return [...chain(sorted),...chain(sorted.reverse())]
 }
 
-function projectFaces(data,axis,sign,x,y) {
+function projectFaces(data,axis,sign,x,y,wings) {
   const groups=new Map()
   for(const layer of Object.values(data)) {
     let i=0
     while(i<layer.length) {
-      const {solidId,color,covering}=layer[i],points=[]
+      const {solidId,color,covering,roofKey}=layer[i],points=[]
+      const wing=roofKey==null?null:wings.find(w=>w.key===roofKey)
+      const side=wing?.config.roof==="Gable" && (axis===0)===wing.vertical
+      const start=side?(axis===0?wing.base.y:wing.base.x):0
+      const end=side?start+(axis===0?wing.base.h:wing.base.w):0
       let depth=-Infinity
       while(i<layer.length&&layer[i].solidId===solidId) {
         for(const p of layer[i++].points) {
           depth=Math.max(depth,p[axis]*sign)
-          points.push([x(p[2-axis]),y(p[1])])
+          // At a shared end the roof plan clips at the centreline.
+          // Cover the outer half of the 150 mm gable in side projection.
+          let u=p[2-axis]
+          if(side && u===start) u-=75
+          if(side && u===end) u+=75
+          points.push([x(u),y(p[1])])
         }
       }
       const poly=hull(points)
       if(color==="#e5e1d9"||poly.length<3) continue
-      const slope=covering && color==="#f4f1e9" && Math.max(...poly.map(p=>p[1]))-Math.min(...poly.map(p=>p[1]))>Math.abs(y(200)-y(0)) ? covering : ""
+      // Roof cells are a takeoff subdivision. Paint the complete gable
+      // silhouette in front of its infill, including at shared walls.
+      const gable=wing?.config.roof==="Gable"
+      if(gable) {
+        const {base,rect}=wing
+        const [k,size]=axis===2?["y","h"]:["x","w"]
+        const front=r=>sign*r[k]+(sign>0?r[size]:0)
+        depth=Math.max(front(base)+75,front(rect))+(color==="#d5d2ca"?2:1)
+      }
+      const slope=gable ? (side?covering:"") : covering && color==="#f4f1e9" && Math.max(...poly.map(p=>p[1]))-Math.min(...poly.map(p=>p[1]))>Math.abs(y(200)-y(0)) ? covering : ""
       const finish=finishKey(layer[i-1].finish)
-      const key=depth+"/"+color+"/"+slope+"/"+finish
-      if(!groups.has(key)) groups.set(key,{color,depth,d:"",slope,finish})
-      groups.get(key).d+="M"+poly.join("L")+"Z"
+      const key=JSON.stringify([depth,color,slope,finish,roofKey])
+      if(!groups.has(key)) groups.set(key,{color,depth,d:"",shadow:"",slope,finish,wing})
+      const group=groups.get(key)
+      group.d+="M"+poly.join("L")+"Z"
+      if(color==="#f4f1e9") {
+        // Sweep the full roof edge down so the shadow starts at the soffit.
+        const drop=Math.abs(y(170)-y(0))
+        group.shadow+="M"+hull([...poly,...poly.map(([u,v])=>[u,v+drop])]).join("L")+"Z"
+      }
     }
   }
   return [...groups.values()].sort((a,b)=>a.depth-b.depth)
 }
 
-export default function ElevationDrawing({data,axis,sign,x,y,scale,left,right,zero,width}) {
+export default function ElevationDrawing({data,axis,sign,x,y,scale,left,right,zero,width,wings}) {
   const id=useId().replaceAll(":","")
   const hatch=(name)=>"url(#"+id+name+")"
-  const groups=projectFaces(data,axis,sign,x,y)
+  const groups=projectFaces(data,axis,sign,x,y,wings)
+  const walls=groups.filter(g=>g.color==="#fffdf7")
+  const near=Math.max(...walls.map(g=>g.depth))
+  const far=Math.min(...walls.map(g=>g.depth))
   const styles={
     "#82979c":["#c7c7c7",ink,.8], "#3c4142":["#aaaaaa",ink,.8],
     "#606464":["#dddddd",ink,.55], "#ad9379":["#ffffff",ink,1],
@@ -91,20 +118,37 @@ export default function ElevationDrawing({data,axis,sign,x,y,scale,left,right,ze
       })
       return <path key={row} d={"M"+(left-30)+" "+grade+"L"+pts.join("L")+"V"+grade+"Z"} fill={row?"#e6e6e6":hatch("trees")}/>
     })}
-    {groups.map(({color,d,slope,finish},i)=>{
+    {groups.map(({color,d,slope,finish,depth,wing,shadow},i)=>{
+      const distance=Math.max(0,Math.min(1,(near-depth)/Math.max(1000,Math.min(7000,near-far))))
+      const pen=1-.38*distance
+      const grey=Math.round(36+86*distance)
+      const line=`rgb(${grey},${grey},${grey})`
       // Stroke beneath the combined face so abutting wall cells read as one.
       if(color==="#fffdf7") return <g key={i} data-finish={finish}>
-        <path d={d} stroke={ink} strokeWidth="4" fill={wall}/>
+        <path d={d} stroke={line} strokeWidth={.9+3.6*pen} fill={wall}/>
         <path d={d} stroke={wall} strokeWidth=".9" fill={wall}/>
-        {finish!=="plaster" && <path d={d} fill={hatch(finish)}/>}
+        {finish!=="plaster" && <path d={d} opacity={pen} fill={hatch(finish)}/>}
       </g>
       const [fill,stroke,weight]=styles[color]??["#aaaaaa",ink,.65]
-      if(color==="#f4f1e9") return <g key={i}>
-        <path d={d} transform={`translate(0 ${scale*170})`} fill="#262626" opacity=".32"/>
-        <path d={d} fill={wall} stroke={ink} strokeWidth="1.6"/>
-        {slope && ["Standing seam","IBR"].includes(slope) && <path d={d} fill={hatch(slope==="IBR"?"seams0":"seams1")}/>}
-      </g>
-      return <path key={i} d={d} fill={fill} stroke={stroke} strokeWidth={weight}/>
+      if(color==="#f4f1e9") {
+        const base=wing?.base
+        const start=axis===2?base?.x:base?.y
+        const end=start+(axis===2?base?.w:base?.h)
+        const clip=id+"shadow"+i
+        return <g key={i}>
+          {base && <>
+            <clipPath id={clip}><path d={walls.filter(g=>g.depth<=depth).map(g=>g.d).join("")}/></clipPath>
+            <clipPath id={clip+"Width"}><rect x={Math.min(x(start-75),x(end+75))} width={(end-start+150)*scale} height="100%"/></clipPath>
+            <g clipPath={hatch("shadow"+i+"Width")}>
+              <path d={shadow} clipPath={hatch("shadow"+i)} fill="#222" opacity={.32*pen}/>
+            </g>
+          </>}
+          <path d={d} fill={wall} stroke={line} strokeWidth={3.6*pen}/>
+          <path d={d} fill={wall} stroke={wall} strokeWidth=".55"/>
+          {["Standing seam","IBR"].includes(slope) && <path d={d} opacity={pen} fill={hatch(slope==="IBR"?"seams0":"seams1")}/>}
+        </g>
+      }
+      return <path key={i} d={d} fill={fill} stroke={stroke===ink?line:stroke} strokeWidth={weight*pen}/>
     })}
     <path d={`M12 ${grade}H${Math.min(width-10,right+30)}`} stroke={ink} strokeWidth="3.2"/>
   </g>

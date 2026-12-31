@@ -20,6 +20,8 @@ export function ModelDrawing({mode,face,at,wings,projection}) {
   const left=mid-extent/2,right=mid+extent/2
   const font=width<600?9:11
   const pad=font*9
+  const leader=right+(section?4:width<600?19:70)
+  const dim=left-(section?15:width<600?23:56)
   let last=20
   const labels=[...levels].sort(([a],[b])=>b-a).map(([value,label])=>{
     const actual=y(value)
@@ -29,18 +31,20 @@ export function ModelDrawing({mode,face,at,wings,projection}) {
   })
   const cap=polygons.map(poly=>"M"+poly.map(([u,v])=>x(u)+","+y(v)).join("L")+"Z").join("")
   return <svg className="pointer-events-none absolute inset-0" width="100%" height="100%" aria-label="Architectural levels in millimetres">
-    {!section && <ElevationDrawing {...{data,axis,sign,x,y,scale,left,right,zero,width}}/>}
+    {!section && <ElevationDrawing {...{data,axis,sign,x,y,scale,left,right,zero,width,wings}}/>}
     <path d={`M${Math.max(8,left-24)} ${zero}H${right+15}`} stroke="#393a35" strokeWidth="1.5"/>
     {cap && <path data-cut="" d={cap} fill="#383b39" stroke="#212523" strokeWidth=".55"/>}
     <g fontFamily="monospace" fontSize={font} fill={accent}>
       {labels.map(({actual,baseline,label,value})=><g key={value}>
-        <path d={`M${left-5} ${actual}H${right+4}`} stroke={accent} strokeDasharray="5 5" opacity={section?".32":".18"} strokeWidth=".8"/>
-        <path d={`M${right+4} ${actual}l12 ${baseline-actual}h${pad}`} fill="none" stroke={accent} strokeWidth=".75"/>
-        <circle cx={right+4} cy={actual} r="2.2"/>
-        <text x={right+17} y={baseline-4}>{label.toUpperCase()} {value?"+"+value:"±0"}</text>
+        <path d={`M${left-5} ${actual}H${leader}`} stroke={accent} strokeDasharray="5 5" opacity={section?".32":".18"} strokeWidth=".8"/>
+        {!section && <path d={`M${right+3} ${actual}H${leader}`} stroke={accent} strokeWidth=".7" opacity=".65"/>}
+        <path d={`M${leader} ${actual}l12 ${baseline-actual}h${pad}`} fill="none" stroke={accent} strokeWidth=".75"/>
+        <circle cx={leader} cy={actual} r="2.2"/>
+        <text x={leader+13} y={baseline-4}>{label.toUpperCase()} {value?"+"+value:"±0"}</text>
       </g>)}
-      <path d={`M${left-15} ${zero}V${labels[0].actual}m-4 -4l8 8M${left-19} ${zero-4}l8 8`} stroke={accent} fill="none"/>
-      <text textAnchor="middle" transform={`translate(${left-20} ${(zero+labels[0].actual)/2}) rotate(-90)`}>{labels[0].value} mm</text>
+      {!section && <path d={`M${dim} ${zero}H${left-4}M${dim} ${labels[0].actual}H${left-4}`} stroke={accent} strokeWidth=".7" opacity=".65"/>}
+      <path d={`M${dim} ${zero}V${labels[0].actual}m-4 -4l8 8M${dim-4} ${zero-4}l8 8`} stroke={accent} fill="none"/>
+      <text textAnchor="middle" transform={`translate(${dim-5} ${(zero+labels[0].actual)/2}) rotate(-90)`}>{labels[0].value} mm</text>
     </g>
   </svg>
 }
