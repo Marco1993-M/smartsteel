@@ -1,3 +1,4 @@
+export const conceptPaper = "#f6f4eb"
 export const briefFields = [
   ["background", "Project Overview", "Who will live here and what brings them to this project?"],
   ["designBrief", "The Brief", "Describe daily life, rooms, accessibility and priorities."],
@@ -100,7 +101,7 @@ export async function drawSheet(canvas, details, sheet, index, count, width) {
   ctx.scale(width / 840, width / 840)
   const ink = "#252621",
     orange = "#ff5b36"
-  ctx.fillStyle = "#f6f4eb"
+  ctx.fillStyle = conceptPaper
   ctx.fillRect(0, 0, 840, 1190)
   function text(value, x, y, size, font, limit, align = "left", color = ink) {
     ctx.textAlign = align
