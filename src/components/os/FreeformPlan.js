@@ -14,9 +14,9 @@ import { matchRooms } from "../../lib/freeformFurniture.mjs"
 import { useMemo, useRef, useState } from "react"
 import {conceptPaper} from "../../lib/pequenoConcept"
 import { fittedView, usePlanView } from "./usePlanView"
-import { Ruler, DoorOpen, Hand, Maximize2, Minimize2, Plus, Minus, BedDouble, Scan, MousePointer2, Pencil, SplitSquareHorizontal, Undo2, Redo2, Trash2 } from "lucide-react"
+import { Layers, Ruler, DoorOpen, Hand, Maximize2, Minimize2, Plus, Minus, BedDouble, Scan, MousePointer2, Pencil, SplitSquareHorizontal, Undo2, Redo2, Trash2 } from "lucide-react"
 import { library as roomLibrary } from "../../lib/smartLayout.mjs"
-import { along, contains, enclosed, lengthOf, moveRun, solid, extendWalls, roomEdges, resizeRoom } from "../../lib/freeform.mjs"
+import { removeRoom, along, contains, enclosed, lengthOf, moveRun, solid, extendWalls, roomEdges, resizeRoom } from "../../lib/freeform.mjs"
 
 function PlanTag({room,space,scale}) {
   const name=room.name.toUpperCase()
@@ -33,7 +33,7 @@ const library={passage:["Passage","Circulation"],...roomLibrary}
 const ink="#24313a",orange="#ff5b36"
 const tools=[["external","Exterior",Pencil],["partition","Partition",SplitSquareHorizontal],["select","Select",MousePointer2]]
 const directions={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
-const button="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-white aria-pressed:text-[#ab3218] aria-pressed:shadow-sm disabled:opacity-30"
+const button="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md px-2 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-white aria-pressed:text-[#ab3218] aria-pressed:shadow-sm disabled:opacity-30"
 const field="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"
 const area=n=>Number(n.toFixed(2))+" m²"
 function point(e) {
@@ -276,7 +276,19 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     }
     if(e.type==="pointerup" && d.next) change(d.next)
   }
-  function remove() {if(wall){change(walls.filter((_,i)=>i!==selected));stop()}}
+  function remove() {
+    if(wall) {change(walls.filter((_,i)=>i!==selected));stop();return}
+    if(!chosen || editing || presentation) return
+    const next=removeRoom(walls,spaces,chosen)
+    if(!next) return tell("This room cannot be removed without affecting another space. Select a shared wall to merge rooms instead.")
+    if(!window.confirm("Remove "+rooms[room].name+" and its exterior walls? Shared walls will stay. You can undo this.")) return
+    const id=ids[room]
+    const connections=Object.fromEntries(Object.entries(saved.connections||{}).filter(([key])=>!key.split(":").includes(id)))
+    const openings=(saved.openings||[]).filter(o=>!o.wall.startsWith(id+"-"))
+    const labels=matchRooms(spaces,saved.tags.filter(t=>t!==tags[room]),enclosed(next)).filter(Boolean)
+    commit(next,labels,connections,openings)
+    stop()
+  }
   function key(e) {
     if(e.key==="Escape") {stop();return}
     if(mode==="select" && ["Backspace","Delete"].includes(e.key)) {e.preventDefault();remove();return}
@@ -337,7 +349,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
         </svg>
   if(print) return drawing
   return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
-    <div className="sticky top-0 z-20 mt-4 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+    <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-sm">
       <div className="flex rounded-lg bg-slate-200/70 p-0.5">
         {["Edit","Presentation"].map((label,i)=><button key={label} type="button" className={button}
           aria-pressed={presentation===Boolean(i)} onClick={()=>{
@@ -347,15 +359,23 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           }}>{label}</button>)}
       </div>
       {!presentation && <>
-      {tools.map(([id,name,Icon])=><button key={id} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/>{name}</button>)}
+      <div className="flex items-center gap-0.5 border-l border-slate-200 pl-1">
+      {tools.map(([id,name,Icon])=><button key={id} title={name} aria-label={name} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/><span className="hidden xl:inline">{name}</span></button>)}
       <button className={button} onClick={()=>{stop();camera.setHand(false);modeTo("external");tell("Start on an existing wall or in open space. Draw back to a wall to close the wing.")}}><Plus size={15}/>New wing</button>
-      <button className={button} disabled={!wall} onClick={remove}><Trash2 size={15}/>Remove</button>
-      <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button></>}
+      <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button>
+      <button className={button+" hover:text-red-700"} title={chosen?"Remove room":"Remove wall"} aria-label={chosen?"Remove room":"Remove wall"} disabled={editing || (!wall && !chosen)} onClick={remove}><Trash2 size={16}/></button>
+      </div></>}
+      <details className="relative group" onKeyDown={e=>{if(e.key==="Escape") e.currentTarget.open=false}}
+        onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false}}>
+        <summary className={button+" cursor-pointer list-none group-open:bg-white [&::-webkit-details-marker]:hidden"}><Layers size={16}/>Layers</summary>
+        <div className="absolute top-full right-0 mt-2 grid w-44 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-lg [&>button]:justify-start">
       <button className={button} aria-pressed={dimensions} onClick={()=>{setDimensions(!dimensions);persist(saved,{dimensions:!dimensions})}}><Ruler size={16}/>Dimensions</button>
       <button className={button} aria-pressed={furniture} onClick={()=>{toggleFurniture(!furniture);persist(saved,{furniture:!furniture})}}><BedDouble size={16}/>Furniture</button>
       <button className={button} aria-pressed={floors} onClick={()=>{toggleFloors(!floors);persist(saved,{floors:!floors})}}>Finishes</button>
       {!presentation && <button className={button} aria-pressed={clearances && furniture} onClick={()=>{persist(saved,{clearances:!clearances || !furniture,furniture:true});toggleClearances(!clearances || !furniture);toggleFurniture(true)}}><Scan size={16}/>Clearances</button>}
-      <div className="ml-auto flex">
+        </div>
+      </details>
+      <div className="ml-auto flex items-center border-l border-slate-200 pl-1">
         {!presentation && <button className={button} aria-label="Pan" aria-pressed={hand} onClick={()=>camera.setHand(!hand)}><Hand size={16}/></button>}
         <button className={button} aria-label="Zoom out" onClick={()=>camera.zoom(1.25)}><Minus size={16}/></button>
         <button className={button} onClick={camera.fit}>Fit</button>
@@ -396,6 +416,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
             commit(walls,next,saved.connections,(saved.openings||[]).filter(o=>o.id!=="garage-"+ids[room]))
           }}><option value="">Unassigned</option>{options.map(([id,v])=><option key={id} value={id}>{v[0]}</option>)}</select></label>
           <p>{chosen.rectangular?Math.round(rooms[room].w*1000)+" × "+Math.round(rooms[room].h*1000)+" mm clear":"Irregular room · Check clear widths"} · {area(rooms[room].area)}</p>
+          <button className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#ab3218] hover:underline" onClick={remove}><Trash2 size={14}/>Remove room</button>
           <FloorControls floor={tags[room]?.floor} update={setFloor} connected={group.size>1}/>
           {zones.some(d=>d.sides.includes(rooms[room])) && <p>Open plan · Drag the dashed boundary to adjust the zones. Dimensions run to the dashed line.</p>}
           {chosen.rectangular && kind && <RoomSize key={ids[room]} walls={walls} space={chosen} finished={rooms[room]} apply={next=>{
