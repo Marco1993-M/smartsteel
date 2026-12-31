@@ -1,4 +1,5 @@
-export const conceptPaper = "#f6f4eb"
+import {tone} from "./drawingStandard.mjs"
+export const conceptPaper = tone.paper
 export const briefFields = [
   ["background", "Project Overview", "Who will live here and what brings them to this project?"],
   ["designBrief", "The Brief", "Describe daily life, rooms, accessibility and priorities."],
@@ -195,7 +196,7 @@ export async function downloadConcept(details, sheets, archive) {
   const canvas = document.createElement("canvas")
   for (const [i, sheet] of [null, ...sheets].entries()) {
     await drawSheet(canvas, details, sheet, i, sheets.length + 1, 2480)
-    const photo = i && !sheet.blocks
+    const photo = i && !sheet.blocks && !sheet.designId
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, photo ? "image/jpeg" : "image/png", 0.94))
     if (!blob) throw Error("Could not render page " + (i + 1))
     const bytes = await blob.arrayBuffer()
