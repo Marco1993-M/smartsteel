@@ -130,3 +130,42 @@ export function resizeRoom(walls,s,axis,edge,value) {
     r[axis]===value && r.anchor[k]===s.anchor[k] && r.anchor[n]===s.anchor[n]+edge.sign*delta/2)) return null
   return next
 }
+
+// Cut at wall junctions so removing an end room never shortens its neighbour.
+export function removeRoom(walls,spaces,target) {
+  if(!target) return null
+  const next=[]
+  let removed=false
+  for(const wall of walls) {
+    const k=along(wall),n=k==="x"?"y":"x",face=wall.a[n]
+    const lo=Math.min(wall.a[k],wall.b[k]),hi=Math.max(wall.a[k],wall.b[k])
+    const cuts=new Set([lo,hi])
+    for(const v of walls) if(along(v)!==k && v.a[k]>lo && v.a[k]<hi &&
+      (v.a[n]-face)*(v.b[n]-face)<=0) cuts.add(v.a[k])
+    const points=[...cuts].sort((a,b)=>a-b)
+    const runs=[]
+    for(let i=1;i<points.length;i++) {
+      const a=points[i-1],b=points[i],mid=(a+b)/2
+      const sides=[-1,1].map(sign=>{
+        const p={[k]:mid,[n]:face+sign*(assemblies[wall.type].thickness*500+0.1)}
+        return spaces.find(s=>s.cells.some(c=>contains(c,p)))
+      })
+      let type=wall.type
+      if(sides.includes(target)) {
+        if(!sides.some(s=>s && s!==target)) {removed=true;continue}
+        type="external"
+      }
+      const last=runs.at(-1)
+      if(last?.type===type && last.b[k]===a) last.b[k]=b
+      else runs.push({...wall,type,a:{...wall.a,[k]:a},b:{...wall.b,[k]:b}})
+    }
+    if(runs.length===1 && runs[0].type===wall.type && runs[0].a[k]===lo && runs[0].b[k]===hi) next.push(wall)
+    else next.push(...runs)
+  }
+  if(!removed || !valid(next)) return null
+  const after=enclosed(next)
+  const remaining=spaces.filter(s=>s!==target)
+  const matches=remaining.map(s=>after.find(r=>r.cells.some(c=>contains(c,s.anchor))))
+  return after.length===remaining.length && !matches.includes(undefined) &&
+    new Set(matches).size===remaining.length ? next : null
+}
