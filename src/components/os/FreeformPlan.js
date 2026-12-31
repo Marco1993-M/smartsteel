@@ -1,3 +1,5 @@
+import LoungeControls from "./LoungeControls"
+import {captureLounge,manualLayout,position} from "../../lib/manualLounge.mjs"
 import PresentationWalls from "./PresentationWalls"
 import {planStyle,penSet,pens,planWidthMM} from "../../lib/drawingStandard.mjs"
 import {FloorLayer,FloorControls} from "./FloorFinishes"
@@ -124,6 +126,8 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const [movingOpening,slide]=useState(null)
 
   const [connection,choose]=useState("")
+  const [piece,setPiece]=useState(0)
+  const [previewPieces,previewLounge]=useState(null)
   const [movingIsland,moveIsland]=useState(null)
   const [movingDoor,previewDoor]=useState(null)
   const identities=useMemo(()=>saved.ids??enclosed(saved.walls).map((s,i)=>({...s.anchor,id:"room"+i})),[saved])
@@ -136,8 +140,15 @@ export default function FreeformPlan({initial,onSave,print=false}) {
       {...t,furniture:{...t.furniture,islandPoint:movingIsland.point}}:t):tags
     const stored=saved.openings||[]
     const openings=movingOpening?[...stored.filter(o=>o.id!==movingOpening.opening.id),movingOpening.opening]:stored
-    return connectRooms(spaces,current,ids,settings,walls,openings)
-  },[spaces,tags,ids,saved,movingDoor,movingIsland,walls,movingOpening])
+    const plan=connectRooms(spaces,current,ids,settings,walls,openings)
+    plan.fits.forEach((fit,i)=>{
+      const items=previewPieces?.i===i?previewPieces.items:current[i]?.furniture?.pieces
+      if(!fit || fit.room.type!=="living" || !items) return
+      const dining=plan.fits.filter(f=>f?.layout.dining && f.layout.placement).map(f=>f.layout.placement.access)
+      fit.layout=manualLayout(fit.room,items,plan.exterior.doors,plan.exterior.openings,dining)
+    })
+    return plan
+  },[spaces,tags,ids,saved,movingDoor,movingIsland,walls,movingOpening,previewPieces])
   const items=[...(saved.openings||[]),...exterior.automatic]
   function saveOpenings(next) {
     const labels=saved.tags.map(t=>{
@@ -213,6 +224,16 @@ export default function FreeformPlan({initial,onSave,print=false}) {
       return
     }
     choose("")
+    if(furniture) for(const [i,fit] of fits.entries()) {
+      if(!fit?.layout.manual) continue
+      const pieces=fit.layout.placement.pieces
+      const j=pieces.findLastIndex(item=>contains(item.box,{x:p.x/1000,y:p.y/1000}))
+      if(j<0) continue
+      select(null);pick(i);setPiece(j)
+      drag.current={id:e.pointerId,lounge:i,j,items:pieces.map(({box,transform,...item})=>item),origin:p}
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
     const kitchen=furniture?fits.findIndex(f=>{
       const island=f?.layout.placement?.island
       if(!island?.length) return false
@@ -245,6 +266,13 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     if(camera.move(e) || hand) return
     const p=point(e),d=drag.current
     if(d && d.id===e.pointerId) {
+      if(d.lounge!=null) {
+        const snap=value=>Math.round(value*20)/20
+        d.next=d.items.map((item,j)=>j===d.j?position(rooms[d.lounge],item,
+          snap(item.x+(p.x-d.origin.x)/1000),snap(item.y+(p.y-d.origin.y)/1000)):item)
+        previewLounge({i:d.lounge,items:d.next})
+        return
+      }
       if(d.kitchen!=null) {
         d.point={x:Math.round((d.x+p.x/1000)*20)/20,y:Math.round((d.y+p.y/1000)*20)/20}
         moveIsland({i:d.kitchen,point:d.point})
@@ -264,6 +292,12 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     const d=drag.current
     if(!d || d.id!==e.pointerId) return
     drag.current=null;show(null)
+    if(d.lounge!=null) {
+      previewLounge(null)
+      if(e.type==="pointerup" && d.next) commit(walls,saved.tags.map(t=>t===tags[d.lounge]?
+        {...t,furniture:{...t.furniture,pieces:d.next}}:t))
+      return
+    }
     if(d.kitchen!=null) {
       moveIsland(null)
       const i=d.kitchen,island=fits[i].layout.placement.island
@@ -290,8 +324,18 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     stop()
   }
   function key(e) {
-    if(e.key==="Escape") {stop();return}
-    if(mode==="select" && ["Backspace","Delete"].includes(e.key)) {e.preventDefault();remove();return}
+    if(e.key==="Escape") {previewLounge(null);stop();return}
+    if(mode==="select" && ["Backspace","Delete"].includes(e.key)) {
+      e.preventDefault()
+      if(layout?.manual && furniture && !editing) {
+        const config=tags[room].furniture
+        if(config.pieces[piece]) {
+          adjustFurniture({pieces:config.pieces.filter((_,j)=>j!==piece),index:config.index})
+          setPiece(0)
+        }
+      } else remove()
+      return
+    }
     if(!start) return
     if(directions[e.key]) {e.preventDefault();aim(directions[e.key])}
     else if(e.key==="Enter") {e.preventDefault();draw(target)}
@@ -337,6 +381,10 @@ export default function FreeformPlan({initial,onSave,print=false}) {
               <title>Drag island</title>
             </rect>
           })}
+          {!presentation && furniture && mode==="select" && !editing && !hand && fits.map((fit,i)=>
+            fit?.layout.manual && fit.layout.placement.pieces.map(({box},j)=>
+              <rect key={i+"-"+j} data-piece={j} x={box.x*1000} y={box.y*1000} width={box.w*1000} height={box.h*1000}
+                fill="transparent" stroke={i===room && j===piece?orange:"none"} strokeWidth={32*scale} className="cursor-grab"/>))}
           {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
             transform={`translate(${s.anchor.x} ${s.anchor.y}) rotate(${s.h>s.w && s.w<2600?-90:0})`}
             fill={ink} stroke="white" strokeWidth={78*scale} strokeLinejoin="round" textAnchor="middle" paintOrder="stroke">
@@ -394,6 +442,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
       <div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
         <div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>
         {links.filter(d=>d.invalid).map(d=><p key={d.key} role="alert">Check connection · {d.sides.map(s=>s.name).join(" – ")}</p>)}
+        {fits.map((fit,i)=>fit?.layout.warnings?.map(w=><p role="alert" key={i+w} className="text-[#ab3218]">{fit.room.name} · {w}</p>))}
         {fits.map((fit,i)=>fit?.layout.islandWarning && <p key={i} role="alert" className="text-[#ab3218]">{fit.layout.islandWarning}</p>)}
         {fits.map((fit,i)=>fit && !fit.layout.placement && <p role="alert" key={i} className="text-[#ab3218]">
           {fit.room.name} · No fit found. Adjust the furniture or move a wall.</p>)}
@@ -436,7 +485,13 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           {kind==="passage" && <p>{chosen.rectangular?"Clear passage width · "+dims[0]+" mm":"Check clear width at each turn."} Kept clear of automatic furniture.</p>}
           {kind && kind!=="passage" && !layout && <p>{chosen.rectangular?"No automatic furniture for this room type yet.":"Review this shape manually. Furniture requires a rectangular room."}</p>}
           {layout && furniture && <div className="space-y-3 border-t border-slate-200 pt-3">
-            <FurnitureControls {...{layout,adjustFurniture,clearances}}/>
+            {layout.manual?<LoungeControls room={rooms[room]} layout={layout} index={piece} select={setPiece}
+              save={pieces=>adjustFurniture({pieces,index:tags[room].furniture?.index??0})}/>:<>
+              {kind==="living" && <button className={button+" border border-slate-200"} onClick={()=>{
+                setPiece(0);adjustFurniture({pieces:captureLounge(rooms[room],layout),index:layout.index})
+              }}>Arrange manually</button>}
+              <FurnitureControls {...{layout,adjustFurniture,clearances}}/>
+            </>}
             {clearances && <p>Checks cover furniture and fittings. Door positions affect placement. Check through routes separately.</p>}
           </div>}
           {sizes && <p className={warning?"text-[#ab3218]":""}>{warning?"Below compact guide":"Compact guide"} · {sizes.join(" × ")} mm</p>}

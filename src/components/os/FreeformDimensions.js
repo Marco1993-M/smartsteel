@@ -17,6 +17,9 @@ function elevation(walls,k,sign) {
 
 function Chain({marks,base,sign,scale,overall,presentation}) {
   const y=base+sign*(75+2000+(overall?650*scale:0))
+  // Leave roughly 3 mm of paper beyond the exterior face, even on recessed wings.
+  // Cap the gap so large plans retain a visible extension to the first chain.
+  const gap=Math.min(900,3*24000*scale/planWidthMM)
   const tick=85*scale
   return <g>
     <path d={`M${marks[0][0]} ${y}H${marks.at(-1)[0]}`} strokeWidth={(presentation?10:14)*scale}/>
@@ -24,7 +27,7 @@ function Chain({marks,base,sign,scale,overall,presentation}) {
       const span=i?x-marks[i-1][0]:0
       const size=Math.min((presentation?205:255)*scale,span/(String(Math.round(span)).length*.62+.4))
       return <g key={x}>
-        <path d={`M${x} ${face+sign*145*scale}V${y+sign*130*scale}`} strokeWidth={(presentation?8:11)*scale} opacity=".55"/>
+        <path d={`M${x} ${face+sign*(75+gap)}V${y+sign*130*scale}`} strokeWidth={(presentation?8:11)*scale} opacity=".55"/>
         {presentation?<circle data-tick="" cx={x} cy={y} r={tone.dotRadius*24000*scale/planWidthMM} stroke="none"/>:<path data-tick="" d={`M${x-tick} ${y+tick}l${2*tick} ${-2*tick}`} strokeWidth={30*scale}/>}
         {size>=150*scale && <text x={x-span/2} y={y-90*scale} textAnchor="middle" fontSize={size}
           stroke="white" strokeWidth={60*scale} paintOrder="stroke">{Math.round(span)}</text>}
