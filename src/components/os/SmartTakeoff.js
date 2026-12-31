@@ -4,7 +4,7 @@ import {takeoff} from "../../lib/smartTakeoff.mjs"
 
 const quantity=(n,unit="m²")=>n.toFixed(2)+" "+unit
 const input="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-900"
-function Property({label,value,options,min,max,onChange}) {
+export function Property({label,value,options,min,max,onChange}) {
   return <label className="block">{label}
     {options?<select className={input} value={value} onChange={e=>onChange(e.target.value)}>
       {options.map(o=><option key={o}>{o}</option>)}
@@ -15,6 +15,18 @@ function Property({label,value,options,min,max,onChange}) {
         else e.target.value=value
       }}/>}
   </label>
+}
+
+export function RoofQuantities({plan}) {
+  const names={ridge:"Ridge capping",barge:"Barge flashing",gutter:"Gutters",coping:"Parapet coping",
+    abutment:"Abutment flashing",shared:"Other shared edges",gable:"Exposed gable infill"}
+  return <div className="space-y-1 tabular-nums">
+    {Object.entries(plan.coverings).map(([label,value])=><div key={label} className="flex justify-between gap-2">
+      <span>{label}</span><b>{quantity(value)}</b></div>)}
+    {Object.entries(names).map(([key,label])=><div key={key} className="flex justify-between gap-2">
+      <span>{label}</span><b>{quantity(plan.totals[key],key==="gable"?"m²":"m")}</b></div>)}
+    <p className="pt-1 text-slate-500">Gross covering. Coping follows exposed edges. Flashing at abutments uses plan length. Check valleys and drainage separately.</p>
+  </div>
 }
 
 export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spec,update}) {
@@ -46,7 +58,7 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
       <div className="grid gap-5 md:grid-cols-3">
         {[
           ["Floor & roof",["Floor finish / flat ceiling",quantity(q.net)],["Slab area",quantity(q.gross)],["Slab concrete",quantity(q.floor,"m³")],["Roof covering · estimate",quantity(q.roof)]],
-          ["Wall finishes",["Outside perimeter",quantity(q.perimeter,"m")],["Gable infill",q.complex && spec.roof==="Gable"?"Pending":quantity(q.gable)],["Net cladding",quantity(q.cladding)],["Internal wall faces",quantity(q.lining)]],
+          ["Wall finishes",["Outside perimeter",quantity(q.perimeter,"m")],["Gable infill",quantity(q.gable)],["Net cladding",quantity(q.cladding)],["Internal wall faces",quantity(q.lining)]],
           ["Openings",["Windows",q.windows],["Exterior doors",q.externalDoors],["Interior doors",q.internalDoors],["Exterior deduction",quantity(q.outside)]]
         ].map(([title,...rows])=><div key={title}><strong className="text-slate-900">{title}</strong>
           {rows.map(([label,value])=><div key={label} className="mt-1 flex justify-between gap-2 tabular-nums"><span>{label}</span><b>{value}</b></div>)}
@@ -59,7 +71,10 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
         </div>
       </div>
       <p>Concept quantities for the whole plan. Finish all wings before measuring. Internal faces assume flat ceilings and deduct both sides of openings. Slab excludes footings. No waste allowance.</p>
-      {q.complex && <p className="text-amber-800">Irregular footprint. Roof area uses a perimeter allowance for overhangs. Gable infill is excluded until individual roofs are defined.</p>}
+      {!!q.roofPlan.wings.length && <section className="border-t border-slate-100 pt-2">
+        <strong>Roof quantities · estimate</strong><RoofQuantities plan={q.roofPlan}/>
+      </section>}
+      {q.roofPlan.warnings.map(w=><p key={w} role="alert">{w}</p>)}
       {!!invalid && <p role="alert">Unplaced openings are excluded.</p>}
     </div>}
     {q?.tooHigh && <p role="alert" className="text-orange-800">An opening exceeds wall height. Check the wall and opening dimensions before using these quantities.</p>}

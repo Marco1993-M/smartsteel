@@ -1,3 +1,5 @@
+import {RoofDrawing,RoofPanel} from "./RoofPlan"
+import {roofPlan,rememberRoofs} from "../../lib/roofPlan.mjs"
 import LoungeControls from "./LoungeControls"
 import {captureLounge,manualLayout,position} from "../../lib/manualLounge.mjs"
 import PresentationWalls from "./PresentationWalls"
@@ -108,6 +110,8 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const saved=history[index],walls=ghost||saved.walls
   const camera=usePlanView(walls)
   const {view,hand,expanded}=camera
+  const [roof,setRoof]=useState(!print && !!initial?.previewRoof)
+  const [roofKey,selectRoof]=useState("")
   const [presentation,present]=useState(print)
   const scale=presentation?fittedView(walls).scale:view.scale
   const paperMM=24000*scale/planWidthMM
@@ -165,6 +169,33 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     else delete settings[d.key]
     commit(walls,saved.tags,settings)
   }
+  const roofs=useMemo(()=>roofPlan(walls,saved.spec,rooms),[walls,saved.spec,rooms])
+  const activeRoof=roofs.wings.find(w=>w.key===roofKey)??roofs.wings[0]
+  function splitRoof(split) {
+    const spec=saved.spec??buildingDefaults
+    const roofBreaks={...spec.roofBreaks}
+    const overrides={...spec.roofs}
+    const key=activeRoof.parent
+    if(split) {
+      roofBreaks[key]=split
+      if(!activeRoof.split) overrides[key+":second"]={...overrides[key]}
+    } else {
+      delete roofBreaks[key]
+      delete overrides[key+":second"]
+      selectRoof(key)
+    }
+    commit(saved.walls,saved.tags,saved.connections,saved.openings,{...spec,roofBreaks,roofs:overrides})
+  }
+  function changeRoof(patch) {
+    const spec=saved.spec??buildingDefaults
+    const overrides={...spec.roofs}
+    if(patch) {
+      const values={...overrides[activeRoof.key],...patch}
+      overrides[activeRoof.key]=Object.fromEntries(Object.entries(values).filter(([,v])=>v!=null))
+    }
+    else delete overrides[activeRoof.key]
+    commit(saved.walls,saved.tags,saved.connections,saved.openings,{...spec,roofs:overrides})
+  }
   const layout=fits[room]?.layout
   function adjustFurniture(patch) {
     const tag=tags[room]
@@ -193,6 +224,11 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     const after=enclosed(next)
     const old=matchRooms(enclosed(saved.walls),identities,after)
     const ids=after.map((s,i)=>old[i]||{...s.anchor,id:crypto.randomUUID()})
+    if(spec?.roofs || spec?.roofBreaks) {
+      const prior=next===walls?roofs:roofPlan(saved.walls,saved.spec,identities.map(t=>({id:t.id,x:t.x/1000,y:t.y/1000,w:0,h:0})))
+      spec=rememberRoofs(spec,prior)
+      if(next!==saved.walls) spec=rememberRoofs(spec,roofPlan(next,spec))
+    }
     const entries=[...history.slice(0,index+1),{walls:next,tags:labels,ids,connections,openings,spec}].slice(-80)
     persist(entries.at(-1))
     setHistory(entries);setIndex(entries.length-1);tell("")
@@ -346,9 +382,13 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const sizes=kind && kind!=="passage" && library[kind][2].map(n=>n*1000).sort((a,b)=>a-b)
   const dims=chosen && [chosen.w,chosen.h].sort((a,b)=>a-b)
   const warning=sizes && (dims[0]<sizes[0] || dims[1]<sizes[1])
-  const drawing=<svg ref={camera.svg} style={{...(presentation?penSet(paperMM):{}),height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
+  const drawing=<svg ref={camera.svg} style={{...(presentation?penSet(paperMM):{}),height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation||roof?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":roof?"Roof plan drawing":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
           className={`${presentation?"pequeno-proof":""} block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand||presentation?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
-          onPointerDown={presentation?e=>camera.begin(e,true):down} onPointerMove={presentation?camera.move:move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={presentation?undefined:key}>
+          onPointerDown={roof?e=>camera.begin(e,e.target===e.currentTarget):presentation?e=>camera.begin(e,true):down} onPointerMove={roof||presentation?camera.move:move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={roof||presentation?undefined:key}>
+          {roof?<><style>{planStyle}</style>
+            <g className="pequeno-proof" style={penSet(paperMM)}><FreeformDimensions walls={walls} scale={scale} presentation/></g>
+            <RoofDrawing plan={roofs} active={activeRoof} select={selectRoof} scale={scale} hand={hand}/>
+          </>:<>
           {presentation && <><style>{planStyle}</style>{!print && <rect x={view.x} y={view.y} width={24000*view.scale} height={16000*view.scale} fill={conceptPaper}/>}</>}
           {!presentation && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
           <rect x={view.x-24000*scale} y={view.y-16000*scale} width={72000*scale} height={48000*scale} fill="url(#metreDots)"/></>}
@@ -394,26 +434,27 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           </g>)}
           {!hand && start && distance>0 && <Wall wall={{type:mode,a:start,b:target}} active scale={scale}/>}
           {!presentation && !hand && mode!=="select" && (target||cursor) && <circle cx={(target||cursor).x} cy={(target||cursor).y} r={115*scale} fill={orange}/>}
+          </>}
         </svg>
   if(print) return drawing
   return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
     <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-sm">
       <div className="flex rounded-lg bg-slate-200/70 p-0.5">
-        {["Edit","Presentation"].map((label,i)=><button key={label} type="button" className={button}
-          aria-pressed={presentation===Boolean(i)} onClick={()=>{
-            if(presentation===Boolean(i)) return
-            stop();camera.setHand(false);present(Boolean(i))
+        {["Edit","Roof Plan","Presentation"].map((label,i)=><button key={label} type="button" className={button}
+          aria-pressed={(roof?1:presentation?2:0)===i} onClick={()=>{
+            if((roof?1:presentation?2:0)===i) return
+            stop();camera.setHand(false);setRoof(i===1);present(i===2)
             if(i) camera.fit()
           }}>{label}</button>)}
       </div>
-      {!presentation && <>
+      {!presentation && !roof && <>
       <div className="flex items-center gap-0.5 border-l border-slate-200 pl-1">
       {tools.map(([id,name,Icon])=><button key={id} title={name} aria-label={name} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/><span className="hidden xl:inline">{name}</span></button>)}
       <button className={button} onClick={()=>{stop();camera.setHand(false);modeTo("external");tell("Start on an existing wall or in open space. Draw back to a wall to close the wing.")}}><Plus size={15}/>New wing</button>
       <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button>
       <button className={button+" hover:text-red-700"} title={chosen?"Remove room":"Remove wall"} aria-label={chosen?"Remove room":"Remove wall"} disabled={editing || (!wall && !chosen)} onClick={remove}><Trash2 size={16}/></button>
       </div></>}
-      <details className="relative group" onKeyDown={e=>{if(e.key==="Escape") e.currentTarget.open=false}}
+      {!roof && <details className="relative group" onKeyDown={e=>{if(e.key==="Escape") e.currentTarget.open=false}}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false}}>
         <summary className={button+" cursor-pointer list-none group-open:bg-white [&::-webkit-details-marker]:hidden"}><Layers size={16}/>Layers</summary>
         <div className="absolute top-full right-0 mt-2 grid w-44 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-lg [&>button]:justify-start">
@@ -422,7 +463,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
       <button className={button} aria-pressed={floors} onClick={()=>{toggleFloors(!floors);persist(saved,{floors:!floors})}}>Finishes</button>
       {!presentation && <button className={button} aria-pressed={clearances && furniture} onClick={()=>{persist(saved,{clearances:!clearances || !furniture,furniture:true});toggleClearances(!clearances || !furniture);toggleFurniture(true)}}><Scan size={16}/>Clearances</button>}
         </div>
-      </details>
+      </details>}
       <div className="ml-auto flex items-center border-l border-slate-200 pl-1">
         {!presentation && <button className={button} aria-label="Pan" aria-pressed={hand} onClick={()=>camera.setHand(!hand)}><Hand size={16}/></button>}
         <button className={button} aria-label="Zoom out" onClick={()=>camera.zoom(1.25)}><Minus size={16}/></button>
@@ -433,13 +474,13 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           disabled={!history[index+step]} onClick={()=>{stop();persist(history[index+step]);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
       </div>
     </div>
-    {!presentation && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior,tags}} spec={saved.spec}
+    {!presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior,tags}} spec={saved.spec}
       update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
         {drawing}
       </div>
-      <div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
+      {roof?<RoofPanel plan={roofs} active={activeRoof} select={selectRoof} update={changeRoof} splitRoof={splitRoof}/>:<div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
         <div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>
         {links.filter(d=>d.invalid).map(d=><p key={d.key} role="alert">Check connection · {d.sides.map(s=>s.name).join(" – ")}</p>)}
         {fits.map((fit,i)=>fit?.layout.warnings?.map(w=><p role="alert" key={i+w} className="text-[#ab3218]">{fit.room.name} · {w}</p>))}
@@ -502,7 +543,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           <p className="mt-2">For a passage, enclose the strip with partitions and assign Passage under Room function.</p>
         </div>
         {!onSave && <p>Local sketch · Kept while this page stays open.</p>}
-      </div>
+      </div>}
     </div>
   </div>
 }
