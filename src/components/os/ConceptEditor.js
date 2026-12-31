@@ -71,9 +71,13 @@ export default function ConceptEditor({ workspace }) {
     if (library) return
     let active = true
     const proof = document.createElement("canvas")
-    drawSheet(proof, details, sheet, index, sheets.length + 1, 840)
+    drawSheet(proof, details, sheet, index, sheets.length + 1, sheet?.designId ? 1680 : 840)
       .then(() => {
-        if (active) canvas.current.getContext("2d").drawImage(proof, 0, 0)
+        if (active) {
+          canvas.current.width = proof.width
+          canvas.current.height = proof.height
+          canvas.current.getContext("2d").drawImage(proof, 0, 0)
+        }
       })
       .catch(() => {
         if (active) setError("Could not preview this image. Try a smaller JPG or PNG.")

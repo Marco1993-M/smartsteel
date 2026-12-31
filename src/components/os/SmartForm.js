@@ -22,8 +22,15 @@ function backup(key,version) {
 // Render a fitted, unselected plan independently of the editor camera.
 async function sheetFile(svg,name) {
   const copy=svg.cloneNode(true)
-  copy.setAttribute("width","3600")
-  copy.setAttribute("height","2400")
+  // Measure the artwork including dimension labels, independently of editor zoom.
+  const bounds=svg.getBBox()
+  const pad=Math.max(100,Math.max(bounds.width,bounds.height)*.012)
+  const w=bounds.width+2*pad,h=bounds.height+2*pad
+  const fit=Math.min(3600/w,4328/h)
+  const width=Math.ceil(w*fit),height=Math.ceil(h*fit)
+  copy.setAttribute("viewBox",[bounds.x-pad,bounds.y-pad,w,h].join(" "))
+  copy.setAttribute("width",width)
+  copy.setAttribute("height",height)
   copy.setAttribute("font-family","Arial, sans-serif")
   const source=new XMLSerializer().serializeToString(copy)
   const url=URL.createObjectURL(new Blob([source],{type:"image/svg+xml"}))
@@ -32,11 +39,11 @@ async function sheetFile(svg,name) {
     image.src=url
     await image.decode()
     const canvas=document.createElement("canvas")
-    canvas.width=3600
-    canvas.height=2400
+    canvas.width=width
+    canvas.height=height
     const ctx=canvas.getContext("2d")
     ctx.fillStyle=conceptPaper
-    ctx.fillRect(0,0,3600,2400)
+    ctx.fillRect(0,0,width,height)
     ctx.drawImage(image,0,0)
     const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"))
     if(!blob) throw Error("Could not create plan image.")
