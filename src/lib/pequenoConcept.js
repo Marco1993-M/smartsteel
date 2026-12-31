@@ -95,7 +95,35 @@ export function narrativePages(sections) {
 }
 
 // One drawing routine for the browser proof and the high-resolution A4 export.
-export async function drawSheet(canvas, details, sheet, index, count, width) {
+// Older Smart Form snapshots include the entire landscape editor frame.
+function planBounds(image) {
+  const w = image.naturalWidth, h = image.naturalHeight
+  if (w !== 3600 || h !== 2400) return [0, 0, w, h]
+  const canvas = document.createElement("canvas")
+  canvas.width = w
+  canvas.height = h
+  const ctx = canvas.getContext("2d")
+  ctx.drawImage(image, 0, 0)
+  const pixels = ctx.getImageData(0, 0, w, h).data
+  canvas.width = 0
+  let left = w, top = h, right = -1, bottom = -1
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      if (Math.abs(pixels[i] - pixels[0]) < 16 && Math.abs(pixels[i+1] - pixels[1]) < 16 &&
+          Math.abs(pixels[i+2] - pixels[2]) < 16) continue
+      left = Math.min(left, x)
+      right = Math.max(right, x)
+      top = Math.min(top, y)
+      bottom = y
+    }
+  }
+  if (right < left) return [0, 0, w, h]
+  left = Math.max(0, left - 40)
+  top = Math.max(0, top - 40)
+  return [left, top, Math.min(w, right + 41) - left, Math.min(h, bottom + 41) - top]
+}
+
+export async function drawSheet(canvas, details, sheet, index, count, width, placePlan) {
   canvas.width = width
   canvas.height = Math.round((width * 297) / 210)
   const ctx = canvas.getContext("2d")
@@ -141,12 +169,18 @@ export async function drawSheet(canvas, details, sheet, index, count, width) {
     const image = new Image()
     image.src = sheet.url
     await image.decode()
-    const ratio = image.naturalWidth / image.naturalHeight
-    const full = Math.abs(ratio - 210 / 297) < 0.003 && !sheet.caption.trim()
-    const scale = Math.min((full ? 840 : 712) / image.naturalWidth, (full ? 1188 : 856) / image.naturalHeight)
-    const w = image.naturalWidth * scale,
-      h = image.naturalHeight * scale
-    ctx.drawImage(image, (840 - w) / 2, (1188 - h) / 2, w, h)
+    const [sx, sy, sw, sh] = sheet.designId ? planBounds(image) : [0, 0, image.naturalWidth, image.naturalHeight]
+    const full = !sheet.designId && Math.abs(sw / sh - 210 / 297) < 0.003 && !sheet.caption.trim()
+    const scale = Math.min((full ? 840 : 712) / sw, (full ? 1188 : 856) / sh)
+    const w = sw * scale, h = sh * scale
+    const x = (840 - w) / 2, y = (1188 - h) / 2
+    if (sheet.designId && placePlan) {
+      placePlan({x, y, w, h, left:x-sx*scale, top:y-sy*scale,
+        width:image.naturalWidth*scale, height:image.naturalHeight*scale})
+    } else {
+      ctx.imageSmoothingQuality = "high"
+      ctx.drawImage(image, sx, sy, sw, sh, x, y, w, h)
+    }
     if (full) return
     text(sheet.caption.trim(), 64, 1087, 30, serif, 712)
   } else {
@@ -188,14 +222,15 @@ export async function drawSheet(canvas, details, sheet, index, count, width) {
 }
 
 export async function downloadConcept(details, sheets, archive) {
-  const { PDFDocument } = await import("pdf-lib")
+  const { PDFDocument, pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = await import("pdf-lib")
 
   const pdf = await PDFDocument.create()
   pdf.setTitle(details.project.trim() + " — Design Concept")
   pdf.setAuthor("Pequeño")
   const canvas = document.createElement("canvas")
   for (const [i, sheet] of [null, ...sheets].entries()) {
-    await drawSheet(canvas, details, sheet, i, sheets.length + 1, 2480)
+    let plan
+    await drawSheet(canvas, details, sheet, i, sheets.length + 1, 2480, box => { plan = box })
     const photo = i && !sheet.blocks && !sheet.designId
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, photo ? "image/jpeg" : "image/png", 0.94))
     if (!blob) throw Error("Could not render page " + (i + 1))
@@ -203,6 +238,18 @@ export async function downloadConcept(details, sheets, archive) {
     const image = photo ? await pdf.embedJpg(bytes) : await pdf.embedPng(bytes)
     const page = pdf.addPage([595.28, 841.89])
     page.drawImage(image, { x: 0, y: 0, ...page.getSize() })
+    if (plan) {
+      // Embed the native PNG directly. Clip legacy margins without resampling.
+      const file = sheet.file || await (await fetch(sheet.url)).blob()
+      const drawing = await pdf.embedPng(await file.arrayBuffer())
+      const unit = page.getWidth() / 840
+      const bottom = y => page.getHeight() - y * unit
+      page.pushOperators(pushGraphicsState(), rectangle(plan.x * unit, bottom(plan.y + plan.h),
+        plan.w * unit, plan.h * unit), clip(), endPath())
+      page.drawImage(drawing, { x: plan.left * unit, y: bottom(plan.top + plan.height),
+        width: plan.width * unit, height: plan.height * unit })
+      page.pushOperators(popGraphicsState())
+    }
   }
   canvas.width = 0
   const link = document.createElement("a")
