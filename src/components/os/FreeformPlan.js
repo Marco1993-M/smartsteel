@@ -1,0 +1,384 @@
+import SmartTakeoff from "./SmartTakeoff"
+import { buildingDefaults } from "../../lib/smartTakeoff.mjs"
+import FreeformDimensions from "./FreeformDimensions"
+import { OpeningEditor, OpeningLayer } from "./PlanOpenings"
+import WingTools from "./WingTools"
+import { wing } from "../../lib/wingLayout.mjs"
+import { FurnitureControls, FurnitureDrawing } from "./RoomFurniture"
+import { DoorLayer, ConnectionEditor } from "./FreeformDoors"
+import { connectRooms } from "../../lib/freeformDoors.mjs"
+import { matchRooms } from "../../lib/freeformFurniture.mjs"
+import { useMemo, useRef, useState } from "react"
+import { usePlanView } from "./usePlanView"
+import { Ruler, DoorOpen, Hand, Maximize2, Minimize2, Plus, Minus, BedDouble, Scan, MousePointer2, Pencil, SplitSquareHorizontal, Undo2, Redo2, Trash2 } from "lucide-react"
+import { library as roomLibrary } from "../../lib/smartLayout.mjs"
+import { along, contains, enclosed, lengthOf, moveRun, solid, extendWalls, roomEdges, resizeRoom } from "../../lib/freeform.mjs"
+
+const library={passage:["Passage","Circulation"],...roomLibrary}
+const ink="#24313a",orange="#ff5b36"
+const tools=[["external","Exterior",Pencil],["partition","Partition",SplitSquareHorizontal],["select","Select",MousePointer2]]
+const directions={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}
+const button="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold hover:bg-white aria-pressed:bg-white aria-pressed:text-[#ab3218] aria-pressed:shadow-sm disabled:opacity-30"
+const field="w-full rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm"
+const area=n=>Number(n.toFixed(2))+" m²"
+function point(e) {
+  const {x,y}=new DOMPoint(e.clientX,e.clientY).matrixTransform(e.currentTarget.getScreenCTM().inverse())
+  return {x,y}
+}
+function snap(p,walls) {
+  const result={}
+  for(const k of ["x","y"]) {
+    const coords=walls.flatMap(w=>[w.a[k],w.b[k]])
+    const near=coords.sort((a,b)=>Math.abs(a-p[k])-Math.abs(b-p[k]))[0]
+    result[k]=Math.abs(near-p[k])<180?near:Math.round(p[k]/100)*100
+  }
+  return result
+}
+function direction(a,b) {
+  const dx=b.x-a.x,dy=b.y-a.y
+  return Math.abs(dx)>=Math.abs(dy)?[Math.sign(dx)||1,0]:[0,Math.sign(dy)]
+}
+function Wall({wall,active,scale}) {
+  const {x,y,w,h}=solid(wall),v=along(wall)==="y"
+  return <g data-free-wall={wall.type}>
+    <rect x={x} y={y} width={w} height={h} fill={active?orange:ink}/>
+    {active && <text transform={`translate(${x+w/2} ${y+h/2}) rotate(${v?-90:0})`} textAnchor="middle"
+      y={-100-110*scale} fontSize={305*scale} fill={active?"#ab3218":ink} stroke="white" strokeWidth={75*scale} paintOrder="stroke">{lengthOf(wall)}</text>}
+  </g>
+}
+function RoomSize({walls,space,finished,apply}) {
+  const [edges,setEdges]=useState({})
+  return <div className="space-y-2">
+    {["w","h"].map(axis=>{
+      const dimension=Math.round(finished[axis]*2000)/2
+      const choices=roomEdges(walls,space,axis)
+      const edge=choices.find(e=>e.sign===edges[axis])||choices[0]
+      const name=axis==="w"?"Clear width":"Clear depth"
+      return <div key={axis}>
+        <label className="block">{name} · mm
+          <input className={field} key={dimension} type="number" step=".5" disabled={!edge}
+            defaultValue={dimension} onKeyDown={e=>{
+              if(e.key==="Escape") e.target.value=dimension
+              if(e.key==="Enter" || e.key==="Escape") e.target.blur()
+            }} onBlur={e=>{
+              const n=e.target.valueAsNumber
+              e.target.value=dimension
+              if(n!==dimension) apply(resizeRoom(walls,space,axis,edge,n-dimension+space[axis]))
+            }}/>
+        </label>
+        {choices.length>1?<select aria-label={name+" moving partition"} className={field} value={edge.sign}
+          onChange={e=>setEdges({...edges,[axis]:Number(e.target.value)})}>
+          {choices.map(c=><option key={c.sign} value={c.sign}>Move {c.label.toLowerCase()} partition</option>)}
+        </select>:edge && <p>Moves the {edge.label.toLowerCase()} partition</p>}
+      </div>
+    })}
+  </div>
+}
+
+export default function FreeformPlan({initial,onSave,print=false}) {
+  const [history,setHistory]=useState(()=>[initial || {walls:[],tags:[],spec:buildingDefaults}])
+  const [index,setIndex]=useState(0)
+  const [mode,modeTo]=useState(initial?.walls.length?"select":"external")
+  const [start,setStart]=useState(null)
+  const [cursor,hover]=useState(null)
+  const [dir,aim]=useState([1,0])
+  const [length,type]=useState("")
+  const [selected,select]=useState(null)
+  const [room,pick]=useState(null)
+  const [error,tell]=useState("")
+  const [ghost,show]=useState(null)
+  const drag=useRef(null)
+  const saved=history[index],walls=ghost||saved.walls
+  const camera=usePlanView(walls)
+  const {view,hand,expanded}=camera
+  const {scale}=view
+  const [furniture,toggleFurniture]=useState(initial?.display?.furniture??true)
+  const [clearances,toggleClearances]=useState(!print && !!initial?.display?.clearances)
+  const spaces=useMemo(()=>enclosed(walls),[walls])
+  const tags=useMemo(()=>ghost?matchRooms(enclosed(saved.walls),saved.tags,spaces):
+    spaces.map(s=>saved.tags.find(t=>s.cells.some(c=>contains(c,t)))),[spaces,saved,ghost])
+  const [dimensions,setDimensions]=useState(initial?.display?.dimensions??true)
+  function persist(plan,changes={}) {
+    onSave?.({...plan,display:{dimensions,furniture,clearances,...changes}})
+  }
+  const [editing,setEditing]=useState(false)
+  const [draft,edit]=useState(null)
+  const [movingOpening,slide]=useState(null)
+
+  const [connection,choose]=useState("")
+  const [movingIsland,moveIsland]=useState(null)
+  const [movingDoor,previewDoor]=useState(null)
+  const identities=useMemo(()=>saved.ids??enclosed(saved.walls).map((s,i)=>({...s.anchor,id:"room"+i})),[saved])
+  const ids=useMemo(()=>ghost?matchRooms(enclosed(saved.walls),identities,spaces).map((t,i)=>t?.id??"temp"+i):
+    identities.map(t=>t.id),[identities,saved,spaces,ghost])
+  const {fits,rooms,links,doors,zones,exterior}=useMemo(()=>{
+    const settings={...saved.connections}
+    if(movingDoor) settings[movingDoor.key]={...settings[movingDoor.key],position:movingDoor.position}
+    const current=movingIsland?tags.map((t,i)=>i===movingIsland.i?
+      {...t,furniture:{...t.furniture,islandPoint:movingIsland.point}}:t):tags
+    const stored=saved.openings||[]
+    const openings=movingOpening?[...stored.filter(o=>o.id!==movingOpening.opening.id),movingOpening.opening]:stored
+    return connectRooms(spaces,current,ids,settings,walls,openings)
+  },[spaces,tags,ids,saved,movingDoor,movingIsland,walls,movingOpening])
+  const items=[...(saved.openings||[]),...exterior.automatic]
+  function saveOpenings(next) {
+    const labels=saved.tags.map(t=>{
+      const id="garage-"+ids[tags.indexOf(t)]
+      return t.kind==="garage" && items.some(o=>o.id===id) && !next.some(o=>o.id===id)
+        ? {...t,omitGarageDoor:true}:t
+    })
+    commit(walls,labels,saved.connections,next.filter(o=>!exterior.automatic.includes(o)))
+    edit(null)
+  }
+  function adjustDoor(d,patch) {
+    const settings={...saved.connections}
+    if(patch) settings[d.key]={...settings[d.key],...patch}
+    else delete settings[d.key]
+    commit(walls,saved.tags,settings)
+  }
+  const layout=fits[room]?.layout
+  function adjustFurniture(patch) {
+    const tag=tags[room]
+    commit(walls,saved.tags.map(t=>t===tag?{...t,furniture:{...t.furniture,index:0,...patch}}:t))
+  }
+  const chosen=spaces[room],kind=tags[room]?.kind
+  const wall=walls[selected]
+  const distance=length?Number(length):start&&cursor?Math.abs(dir[0]?cursor.x-start.x:cursor.y-start.y):0
+  const target=start && {x:start.x+dir[0]*distance,y:start.y+dir[1]*distance}
+  function stop() {
+    edit(null);setEditing(false);choose("");setStart(null);type("");tell("");pick(null);select(null);show(null);drag.current=null
+  }
+  function commit(next,labels=saved.tags,connections=saved.connections,openings=saved.openings,spec=saved.spec) {
+    const after=enclosed(next)
+    const old=matchRooms(enclosed(saved.walls),identities,after)
+    const ids=after.map((s,i)=>old[i]||{...s.anchor,id:crypto.randomUUID()})
+    const entries=[...history.slice(0,index+1),{walls:next,tags:labels,ids,connections,openings,spec}].slice(-80)
+    persist(entries.at(-1))
+    setHistory(entries);setIndex(entries.length-1);tell("")
+  }
+  function change(next) {
+    commit(next,matchRooms(enclosed(saved.walls),saved.tags,enclosed(next)).filter(Boolean))
+  }
+  function draw(b) {
+    const next=extendWalls(walls,{a:start,b,type:mode})
+    if(!Number.isInteger(b.x)||!Number.isInteger(b.y)||!next) return tell("Use whole millimetres, at least 150 mm, and snap to the existing wall.")
+    if(next.length===walls.length) {
+      setStart(b);hover(b);type("");tell("Following the existing wall.")
+      return
+    }
+    const closed=spaces.length<enclosed(next).length
+    change(next);type("");setStart(closed?null:b);hover(b)
+    if(closed) {modeTo("select");pick(null)}
+  }
+  function down(e) {
+    if(!e.isPrimary || camera.begin(e) || e.button!==0) return
+    e.currentTarget.focus({preventScroll:true})
+    if(editing) return
+    const p=point(e),q=snap(p,walls)
+    tell("")
+    if(mode!=="select") {
+      if(!start) {setStart(q);hover(q);return}
+      const [x,y]=direction(start,q)
+      draw(length?target:{x:x?q.x:start.x,y:y?q.y:start.y})
+      return
+    }
+    choose("")
+    const kitchen=furniture?fits.findIndex(f=>{
+      const island=f?.layout.placement?.island
+      if(!island?.length) return false
+      const {box,angle,seats}=island
+      const extra=seats?.43:0
+      return contains({x:box.x-(angle===90?extra:0),y:box.y-(angle===180?extra:0),
+        w:box.w+(angle%180?extra:0),h:box.h+(angle%180?0:extra)},{x:p.x/1000,y:p.y/1000})
+    }):-1
+    if(kitchen>=0) {
+      const island=fits[kitchen].layout.placement.island
+      select(null);pick(kitchen)
+      drag.current={kitchen,id:e.pointerId,x:island.cx-rooms[kitchen].x-p.x/1000,y:island.cy-rooms[kitchen].y-p.y/1000}
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
+    const i=walls.findIndex(w=>{
+      const r=solid(w),m=145*scale
+      return contains({x:r.x-m,y:r.y-m,w:r.w+2*m,h:r.h+2*m},p)
+    })
+    select(i<0?null:i)
+    const hit=i<0?spaces.findIndex(s=>s.cells.some(c=>contains(c,p))):null
+    if(hit===-1) camera.begin(e,true)
+    pick(hit)
+    if(i<0) return
+    const n=along(walls[i])==="x"?"y":"x"
+    drag.current={i,n,origin:p[n],id:e.pointerId}
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  function move(e) {
+    if(camera.move(e) || hand) return
+    const p=point(e),d=drag.current
+    if(d && d.id===e.pointerId) {
+      if(d.kitchen!=null) {
+        d.point={x:Math.round((d.x+p.x/1000)*20)/20,y:Math.round((d.y+p.y/1000)*20)/20}
+        moveIsland({i:d.kitchen,point:d.point})
+        return
+      }
+      const delta=Math.round((p[d.n]-d.origin)/100)*100
+      d.next=delta?moveRun(saved.walls,d.i,delta):null
+      show(d.next);tell(delta&&!d.next?"Move would break a junction or overlap another wall.":"")
+    } else if(mode!=="select") {
+      const q=snap(p,walls)
+      hover(q)
+      if(start && !length) aim(direction(start,q))
+    }
+  }
+  function end(e) {
+    camera.end(e)
+    const d=drag.current
+    if(!d || d.id!==e.pointerId) return
+    drag.current=null;show(null)
+    if(d.kitchen!=null) {
+      moveIsland(null)
+      const i=d.kitchen,island=fits[i].layout.placement.island
+      if(e.type==="pointerup" && d.point && island) {
+        if(island.collision) return tell("Keep the island clear of cabinets and doorways.")
+        const islandPoint={x:island.cx-rooms[i].x,y:island.cy-rooms[i].y}
+        commit(walls,saved.tags.map(t=>t===tags[i]?{...t,furniture:{...t.furniture,islandPoint}}:t))
+      }
+      return
+    }
+    if(e.type==="pointerup" && d.next) change(d.next)
+  }
+  function remove() {if(wall){change(walls.filter((_,i)=>i!==selected));stop()}}
+  function key(e) {
+    if(e.key==="Escape") {stop();return}
+    if(mode==="select" && ["Backspace","Delete"].includes(e.key)) {e.preventDefault();remove();return}
+    if(!start) return
+    if(directions[e.key]) {e.preventDefault();aim(directions[e.key])}
+    else if(e.key==="Enter") {e.preventDefault();draw(target)}
+    else if(e.target.tagName!=="INPUT" && /^\d$/.test(e.key)) type((length+e.key).slice(0,6))
+    else if(e.target.tagName!=="INPUT" && e.key==="Backspace") {e.preventDefault();type(length.slice(0,-1))}
+  }
+  const options=Object.entries(library).filter(([,v])=>v[1]!=="Outdoor")
+  const sizes=kind && kind!=="passage" && library[kind][2].map(n=>n*1000).sort((a,b)=>a-b)
+  const dims=chosen && [chosen.w,chosen.h].sort((a,b)=>a-b)
+  const warning=sizes && (dims[0]<sizes[0] || dims[1]<sizes[1])
+  const drawing=<svg ref={camera.svg} style={expanded?{height:"calc(100dvh - 130px)"}:undefined} tabIndex={0} role="application" aria-label={print?"Plan proof":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*scale} ${16000*scale}`}
+          className={`block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
+          onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={key}>
+          {!print && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
+          <rect x={view.x-24000*scale} y={view.y-16000*scale} width={72000*scale} height={48000*scale} fill="url(#metreDots)"/></>}
+          {dimensions && <FreeformDimensions walls={walls} scale={scale}/>}
+          {spaces.map((s,i)=><g key={i} data-space={i}>
+            {s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"}/>)}
+            {furniture && fits[i]?.layout.placement && <g transform="scale(1000)">
+              <FurnitureDrawing layout={fits[i].layout} clearances={clearances && (!chosen || room===i)}/>
+            </g>}
+          </g>)}
+          {walls.map((w,i)=><Wall key={i} wall={w} active={selected===i} scale={scale}/>)}
+          <DoorLayer doors={doors} enabled={!editing && !hand && mode==="select"} active={connection}
+            preview={previewDoor} commit={adjustDoor} select={d=>{
+              select(null);choose(d.key);pick(rooms.indexOf(d.sides[d.side===-1?0:1]))
+            }}/>
+          <g transform="scale(1000)">
+            <OpeningLayer plan={exterior} edit={editing&&!hand?edit:null} draft={draft} locked={[]}
+              dragging={{enabled:!hand && mode==="select",change:movingOpening,preview:slide,
+                commit:({opening})=>saveOpenings([...items.filter(o=>o.id!==opening.id),opening])}}/>
+          </g>
+          {furniture && !editing && !hand && mode==="select" && fits.map((fit,i)=>{
+            const island=fit?.layout.placement?.island
+            if(!island?.length) return null
+            return <rect key={i} transform={`translate(${island.cx*1000} ${island.cy*1000}) rotate(${island.angle})`}
+              x={-island.length*500} y={-island.depth*500} width={island.length*1000}
+              height={island.depth*1000+(island.seats?430:0)} fill="transparent" className="cursor-grab active:cursor-grabbing">
+              <title>Drag island</title>
+            </rect>
+          })}
+          {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
+            transform={`translate(${s.anchor.x} ${s.anchor.y}) rotate(${s.h>s.w && s.w<2600?-90:0})`}
+            fill={ink} stroke="white" strokeWidth={78*scale} strokeLinejoin="round" textAnchor="middle" paintOrder="stroke">
+            <text y={-45*scale} fontSize={320*scale} fontWeight="600">{rooms[i].name}</text>
+            <text y={330*scale} fontSize={280*scale}>{area(rooms[i].area)}</text>
+          </g>)}
+          {!hand && start && distance>0 && <Wall wall={{type:mode,a:start,b:target}} active scale={scale}/>}
+          {!hand && mode!=="select" && (target||cursor) && <circle cx={(target||cursor).x} cy={(target||cursor).y} r={115*scale} fill={orange}/>}
+        </svg>
+  if(print) return drawing
+  return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
+    <div className="sticky top-0 z-20 mt-4 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5">
+      {tools.map(([id,name,Icon])=><button key={id} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/>{name}</button>)}
+      <button className={button} onClick={()=>{stop();camera.setHand(false);modeTo("external");tell("Start on an existing wall or in open space. Draw back to a wall to close the wing.")}}><Plus size={15}/>New wing</button>
+      <button className={button} disabled={!wall} onClick={remove}><Trash2 size={15}/>Remove</button>
+      <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button>
+      <button className={button} aria-pressed={dimensions} onClick={()=>{setDimensions(!dimensions);persist(saved,{dimensions:!dimensions})}}><Ruler size={16}/>Dimensions</button>
+      <button className={button} aria-pressed={furniture} onClick={()=>{toggleFurniture(!furniture);persist(saved,{furniture:!furniture})}}><BedDouble size={16}/>Furniture</button>
+      <button className={button} aria-pressed={clearances && furniture} onClick={()=>{persist(saved,{clearances:!clearances || !furniture,furniture:true});toggleClearances(!clearances || !furniture);toggleFurniture(true)}}><Scan size={16}/>Clearances</button>
+      <div className="ml-auto flex">
+        <button className={button} aria-label="Pan" aria-pressed={hand} onClick={()=>camera.setHand(!hand)}><Hand size={16}/></button>
+        <button className={button} aria-label="Zoom out" onClick={()=>camera.zoom(1.25)}><Minus size={16}/></button>
+        <button className={button} onClick={camera.fit}>Fit</button>
+        <button className={button} aria-label="Zoom in" onClick={()=>camera.zoom(.8)}><Plus size={16}/></button>
+        <button className={button} aria-label={expanded?"Exit full screen":"Full screen"} onClick={()=>camera.expand(!expanded)}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
+        {[-1,1].map(step=><button key={step} aria-label={step<0?"Undo Smart Form":"Redo Smart Form"} className={button}
+          disabled={!history[index+step]} onClick={()=>{stop();persist(history[index+step]);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
+      </div>
+    </div>
+    <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} spec={saved.spec}
+      update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}/>
+    <div className="mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]">
+      <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
+        {drawing}
+      </div>
+      <div className="space-y-4 text-xs leading-5 text-slate-600">
+        <div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>
+        {links.filter(d=>d.invalid).map(d=><p key={d.key} role="alert">Check connection · {d.sides.map(s=>s.name).join(" – ")}</p>)}
+        {fits.map((fit,i)=>fit?.layout.islandWarning && <p key={i} role="alert" className="text-[#ab3218]">{fit.layout.islandWarning}</p>)}
+        {fits.map((fit,i)=>fit && !fit.layout.placement && <p role="alert" key={i} className="text-[#ab3218]">
+          {fit.room.name} · No fit found. Adjust the furniture or move a wall.</p>)}
+        {dimensions && <p>mm · Wall centres and overall outside dimensions</p>}
+        {!!exterior.unplaced.length && <p role="alert">No clear 5,000 mm garage opening fits. Choose a smaller sectional door in Openings.</p>}
+        {!!exterior.invalid.length && <p role="alert">Check {exterior.invalid.length} opening(s) in Openings. The wall or available space has changed.</p>}
+        {editing?<OpeningEditor plan={exterior} items={items} draft={movingOpening?.opening||draft} edit={edit}
+          commit={saveOpenings}/>:mode!=="select"?<>
+          <p>Click to start, then click each corner. For exact lengths, point or use an arrow key, type millimetres and press Enter. Esc ends the run.</p>
+          <label className="block">Wall length · centre line (mm)
+            <input aria-label="Wall length" className={field} disabled={!start} inputMode="numeric" placeholder={String(distance||"")} value={length} onChange={e=>type(e.target.value.replace(/\D/g,"").slice(0,6))} onKeyDown={key}/>
+          </label>
+          <div className="flex gap-1">{Object.keys(directions).map((k,i)=><button key={k} disabled={!start} className={button} aria-label={k} aria-pressed={dir===directions[k]} onClick={()=>aim(directions[k])}>{"→←↑↓"[i]}</button>)}</div>
+          <button disabled={!start} className={button} onClick={()=>draw(target)}>Add wall</button>
+          <button className={button} onClick={stop}>Finish run</button>
+        </>:chosen?<>
+          <label>Room function<select className={field} value={kind||""} onChange={e=>{
+            const next=saved.tags.filter(t=>t!==tags[room])
+            if(e.target.value) next.push({...chosen.anchor,kind:e.target.value})
+            commit(walls,next,saved.connections,(saved.openings||[]).filter(o=>o.id!=="garage-"+ids[room]))
+          }}><option value="">Unassigned</option>{options.map(([id,v])=><option key={id} value={id}>{v[0]}</option>)}</select></label>
+          <p>{chosen.rectangular?Math.round(rooms[room].w*1000)+" × "+Math.round(rooms[room].h*1000)+" mm clear":"Irregular room · Check clear widths"} · {area(rooms[room].area)}</p>
+          {zones.some(d=>d.sides.includes(rooms[room])) && <p>Open plan · Drag the dashed boundary to adjust the zones. Dimensions run to the dashed line.</p>}
+          {chosen.rectangular && kind && <RoomSize key={ids[room]} walls={walls} space={chosen} finished={rooms[room]} apply={next=>{
+            if(!next) return tell("Check the dimension and adjacent rooms. The partition must stay connected.")
+            const after=enclosed(next)
+            const selected=matchRooms(spaces,identities,after).findIndex(tag=>tag?.id===ids[room])
+            if(selected<0 || after.some(s=>Math.min(s.w,s.h)<800 && !spaces.some(old=>old.w===s.w && old.h===s.h)))
+              return tell("Keep at least 800 mm clear in adjoining rooms.")
+            change(next);pick(selected)
+          }}/>}
+          {!kind && wing(chosen,walls) && <WingTools key={room+"-"+index} {...{walls,spaces,chosen}} apply={(next,newTags)=>{
+            commit(next,[...saved.tags,...newTags]);stop()
+          }}/>}
+          <ConnectionEditor links={links} room={rooms[room]} active={connection} choose={choose} commit={adjustDoor}/>
+          {kind==="passage" && <p>{chosen.rectangular?"Clear passage width · "+dims[0]+" mm":"Check clear width at each turn."} Kept clear of automatic furniture.</p>}
+          {kind && kind!=="passage" && !layout && <p>{chosen.rectangular?"No automatic furniture for this room type yet.":"Review this shape manually. Furniture requires a rectangular room."}</p>}
+          {layout && furniture && <div className="space-y-3 border-t border-slate-200 pt-3">
+            <FurnitureControls {...{layout,adjustFurniture,clearances}}/>
+            {clearances && <p>Checks cover furniture and fittings. Door positions affect placement. Check through routes separately.</p>}
+          </div>}
+          {sizes && <p className={warning?"text-[#ab3218]":""}>{warning?"Below compact guide":"Compact guide"} · {sizes.join(" × ")} mm</p>}
+        </>:<p>{wall?(wall.type==="external"?"Exterior":"Partition")+" · "+lengthOf(wall)+" mm. Drag across the wall to move it.":"Select an enclosed room to assign its function, or drag a wall to resize the plan."}</p>}
+        {error && <p role="alert" className="text-[#ab3218]">{error}</p>}
+        <div className="border-t border-slate-200 pt-3">Grid 1 m · Snap 100 mm<br/>Exterior 150 mm · Partition 87 mm
+          <p className="mt-2">Scroll to zoom. Drag empty space in Select or Shift-drag anywhere to pan. Fit shows all wings.</p>
+          <p className="mt-2">For a passage, enclose the strip with partitions and assign Passage under Room function.</p>
+        </div>
+        <p>Local sketch · Kept while this page stays open.</p>
+      </div>
+    </div>
+  </div>
+}

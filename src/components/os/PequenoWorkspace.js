@@ -22,8 +22,11 @@ import { briefFields } from "../../lib/pequenoConcept"
 import SmartBrief from "./SmartBrief"
 import ConceptEditor from "./ConceptEditor"
 
+import SmartForm from "./SmartForm"
+import SmartLayout from "./SmartLayout"
+
 const defaultHeaderPosition = 72
-const tabs = ["Overview", "Brief", "Design concept", "Estimate", "Documents", "Media"]
+const sections = ["Overview", "Brief", "Smart Form", "Design concept", "Estimate", "Documents", "Media"]
 const input =
   "mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal text-slate-950"
 const button =
@@ -39,6 +42,7 @@ function fileLink(row) {
 }
 
 export default function PequenoWorkspace({ storage, concept = false }) {
+  const tabs = sections
   const key = storage?.key || "pequeno-preview-project"
   const [loaded, ready] = useState(false)
   const [earlyRender, setEarlyRender] = useState(null)
@@ -73,6 +77,8 @@ export default function PequenoWorkspace({ storage, concept = false }) {
   const [archived, setArchived] = useState(false)
   const [query, setQuery] = useState("")
   const [error, setError] = useState("")
+  const [writeErrors,setWriteErrors]=useState({})
+  const saveError=Object.values(writeErrors)[0]
   const [busy, lock] = useState(false)
   const [saving, setSaving] = useState(0)
   const [dirty, setDirty] = useState(false)
@@ -109,6 +115,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
           projects.find((r) => !r.archived) ||
           projects[0]
         if (start?.archived) setTab("Overview")
+        else if (!storage && ["#layout", "#hoedspruit"].includes(window.location.hash)) setTab("Smart Form")
         setId(start?.id || "")
         ready(true)
       })
@@ -194,14 +201,14 @@ export default function PequenoWorkspace({ storage, concept = false }) {
     else dialog.current?.close()
   }, [modal])
   useEffect(() => {
-    if (!saving && !busy && !error) return
+    if (!saving && !busy && !error && !saveError) return
     const warn = (e) => {
       e.preventDefault()
       e.returnValue = ""
     }
     window.addEventListener("beforeunload", warn)
     return () => window.removeEventListener("beforeunload", warn)
-  }, [saving, busy, error])
+  }, [saving, busy, error, saveError])
   if (loaded && !project)
     return (
       <form onSubmit={create} className={card + " mx-auto mt-10 max-w-lg space-y-5"}>
@@ -304,13 +311,17 @@ export default function PequenoWorkspace({ storage, concept = false }) {
     return pending
       .then(() => {
         if (!optimistic) apply()
+        setWriteErrors(previous=>{
+          if(!rows.some(r=>previous[r.id])) return previous
+          const next={...previous}
+          for(const row of rows) delete next[row.id]
+          return next
+        })
       })
       .catch((e) => {
-        setError(
-          storage
-            ? e.message
-            : "Changes could not be saved locally. Check available browser storage before leaving.",
-        )
+        const message=storage ? e.message : "Changes could not be saved locally. Check available browser storage before leaving."
+        if(!project) setError(message)
+        else setWriteErrors(previous=>({...previous,[rows[0].id]:message}))
         throw e
       })
       .finally(() => setSaving((v) => v - 1))
@@ -477,7 +488,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
             ))}
             <div className="flex items-center gap-3 sm:ml-auto">
               <span role="status" className="text-xs text-slate-500 empty:hidden">
-                {error ? "Save failed" : busy ? "Working…" : saving ? "Saving…" : dirty ? "Unsaved estimate" : ""}
+                {error || saveError ? "Save failed" : busy ? "Working…" : saving ? "Saving…" : dirty ? "Unsaved estimate" : ""}
               </span>
               <button className={button} onClick={() => setModal("New client")}>
                 <Plus size={16} />
@@ -488,9 +499,9 @@ export default function PequenoWorkspace({ storage, concept = false }) {
         </div>
       </header>
       <div className="w-full px-4 pb-12 pt-7 sm:px-8">
-        {error && (
+        {(error || saveError) && (
           <p role="alert" className="mb-4 text-red-700">
-            {error}
+            {error || saveError}
           </p>
         )}
         <div inert={busy} className={hero ? "mb-6 overflow-hidden rounded-2xl border border-slate-200 bg-white" : undefined}
@@ -724,6 +735,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                                 briefFields.some(([k]) => project[k]?.trim())
                                   ? "Review the project brief"
                                   : "Capture the client’s priorities",
+                                project.smartForm?.designs.find(d => d.id === project.smartForm.preferred)?.name || "Draw a floor plan",
                                 images.length
                                   ? images.filter((img) => img.include).length + " selected images"
                                   : "Add plans and renders",
@@ -778,6 +790,27 @@ export default function PequenoWorkspace({ storage, concept = false }) {
           </p>
         )}
         {missing.length > 0 && !mediaError && <p role="status">Loading project images…</p>}
+        {tab === "Smart Form" && !project.archived && (
+          <SmartForm key={id} value={project.smartForm} recoveryKey={key + ":form:" + id}
+            preview={!storage} failed={!!writeErrors[id]} pending={!!saving} busy={busy || !!missing.length}
+            save={smartForm => store({...project,smartForm})}
+            publish={async (design,file) => {
+              lock(true)
+              try {
+                const url=URL.createObjectURL(file)
+                blobs.current.add(url)
+                const old=images.find(img=>img.designId===design.id)
+                const sheet={id:old?.id || crypto.randomUUID(),designId:design.id,category:"Floor plan",
+                  url,file,name:file.name,caption:old?.caption ?? design.name,include:true}
+                const next=old?images.map(img=>img===old?sheet:img):[...images,sheet]
+                await store({id:"library-"+id,kind:"library",projectId:id,images:next})
+                if(old){URL.revokeObjectURL(old.url);blobs.current.delete(old.url)}
+                setTab("Design concept")
+              } finally {lock(false)}
+            }}>
+            <SmartLayout project={project} save={layout => patch(project, { layout })} brief={() => navigate(id, "Brief")} />
+          </SmartForm>
+        )}
         {tab === "Brief" && (
           <SmartBrief
             key={id}
