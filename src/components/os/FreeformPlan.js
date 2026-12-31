@@ -1,3 +1,6 @@
+import PresentationWalls from "./PresentationWalls"
+import {planStyle,penSet,pens,planWidthMM} from "../../lib/drawingStandard.mjs"
+import {FloorLayer,FloorControls} from "./FloorFinishes"
 import SmartTakeoff from "./SmartTakeoff"
 import { buildingDefaults } from "../../lib/smartTakeoff.mjs"
 import FreeformDimensions from "./FreeformDimensions"
@@ -14,24 +17,6 @@ import { fittedView, usePlanView } from "./usePlanView"
 import { Ruler, DoorOpen, Hand, Maximize2, Minimize2, Plus, Minus, BedDouble, Scan, MousePointer2, Pencil, SplitSquareHorizontal, Undo2, Redo2, Trash2 } from "lucide-react"
 import { library as roomLibrary } from "../../lib/smartLayout.mjs"
 import { along, contains, enclosed, lengthOf, moveRun, solid, extendWalls, roomEdges, resizeRoom } from "../../lib/freeform.mjs"
-
-// Embed the drafting styles in the SVG so the exported sheet uses the same ink.
-const planStyle=`
-  .pequeno-proof [data-free-wall] rect {fill:#252621}
-  .pequeno-proof [data-free-wall="partition"] rect {fill:#494943}
-  .pequeno-proof [data-space] [stroke]:not([stroke="none"]) {stroke:#85847d}
-  .pequeno-proof [data-space] [stroke-width] {stroke-width:.015}
-  .pequeno-proof [data-space] [fill]:not([fill="none"]),
-  .pequeno-proof [data-open-zone] rect,
-  .pequeno-proof [data-free-door] rect[fill="white"],
-  .pequeno-proof [data-opening] rect:not([fill="transparent"]) {fill:${conceptPaper}}
-  .pequeno-proof [data-open-zone] path {display:none}
-  .pequeno-proof [data-free-door], .pequeno-proof [data-opening] {stroke:#66665f;stroke-width:.018}
-  .pequeno-proof [data-free-door] path, .pequeno-proof [data-opening] path {stroke-width:.023}
-  .pequeno-proof [data-free-door] path[d*=" A"], .pequeno-proof [data-opening] path[d*=" A"] {stroke-width:.012;stroke:#89887e}
-  .pequeno-proof [data-dimensions] {stroke:#ff5b36;fill:#cf4828;font-family:monospace}
-  .pequeno-proof [data-dimensions] text {stroke:none}
-`
 
 function PlanTag({room,space,scale}) {
   const name=room.name.toUpperCase()
@@ -123,6 +108,8 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const {view,hand,expanded}=camera
   const [presentation,present]=useState(print)
   const scale=presentation?fittedView(walls).scale:view.scale
+  const paperMM=24000*scale/planWidthMM
+  const [floors,toggleFloors]=useState(initial?.display?.floors??true)
   const [furniture,toggleFurniture]=useState(initial?.display?.furniture??true)
   const [clearances,toggleClearances]=useState(!print && !!initial?.display?.clearances)
   const spaces=useMemo(()=>enclosed(walls),[walls])
@@ -130,7 +117,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     spaces.map(s=>saved.tags.find(t=>s.cells.some(c=>contains(c,t)))),[spaces,saved,ghost])
   const [dimensions,setDimensions]=useState(initial?.display?.dimensions??true)
   function persist(plan,changes={}) {
-    onSave?.({...plan,display:{dimensions,furniture,clearances,...changes}})
+    onSave?.({...plan,display:{dimensions,furniture,floors,clearances,...changes}})
   }
   const [editing,setEditing]=useState(false)
   const [draft,edit]=useState(null)
@@ -173,6 +160,18 @@ export default function FreeformPlan({initial,onSave,print=false}) {
     commit(walls,saved.tags.map(t=>t===tag?{...t,furniture:{...t.furniture,index:0,...patch}}:t))
   }
   const chosen=spaces[room],kind=tags[room]?.kind
+  const group=new Set(rooms[room]?[rooms[room]]:[])
+  for(const r of group) for(const d of doors) {
+    if(["Zone","Open"].includes(d.kind) && d.sides.includes(r)) d.sides.forEach(side=>group.add(side))
+  }
+  function setFloor(floor,all) {
+    const labels=spaces.flatMap((space,i)=>{
+      const tag=tags[i]
+      if(i!==room && !(all && group.has(rooms[i]))) return tag?[tag]:[]
+      return tag || floor?[{...space.anchor,...tag,floor}]:[]
+    })
+    commit(walls,labels)
+  }
   const wall=walls[selected]
   const distance=length?Number(length):start&&cursor?Math.abs(dir[0]?cursor.x-start.x:cursor.y-start.y):0
   const target=start && {x:start.x+dir[0]*distance,y:start.y+dir[1]*distance}
@@ -291,20 +290,22 @@ export default function FreeformPlan({initial,onSave,print=false}) {
   const sizes=kind && kind!=="passage" && library[kind][2].map(n=>n*1000).sort((a,b)=>a-b)
   const dims=chosen && [chosen.w,chosen.h].sort((a,b)=>a-b)
   const warning=sizes && (dims[0]<sizes[0] || dims[1]<sizes[1])
-  const drawing=<svg ref={camera.svg} style={{height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
+  const drawing=<svg ref={camera.svg} style={{...(presentation?penSet(paperMM):{}),height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
           className={`${presentation?"pequeno-proof":""} block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand||presentation?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
           onPointerDown={presentation?e=>camera.begin(e,true):down} onPointerMove={presentation?camera.move:move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={presentation?undefined:key}>
           {presentation && <><style>{planStyle}</style><rect x={view.x} y={view.y} width={24000*view.scale} height={16000*view.scale} fill={conceptPaper}/></>}
           {!presentation && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
           <rect x={view.x-24000*scale} y={view.y-16000*scale} width={72000*scale} height={48000*scale} fill="url(#metreDots)"/></>}
           {dimensions && <FreeformDimensions walls={walls} scale={scale} presentation={presentation}/>}
+          {!presentation && spaces.map((s,i)=><g key={i}>{s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"}/>)}</g>)}
+          {!presentation && walls.map((w,i)=><Wall key={i} wall={w} active={!presentation && selected===i} scale={scale}/>)}
+          <FloorLayer {...{spaces,rooms,presentation,doors}} tags={floors?tags:[]} pen={paperMM*pens.hatch}/>
           {spaces.map((s,i)=><g key={i} data-space={i}>
-            {!presentation && s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"}/>)}
             {furniture && fits[i]?.layout.placement && <g transform="scale(1000)">
               <FurnitureDrawing layout={fits[i].layout} clearances={!presentation && clearances && (!chosen || room===i)}/>
             </g>}
           </g>)}
-          {(presentation?[...walls].sort((a,b)=>Number(a.type==="external")-Number(b.type==="external")):walls).map((w,i)=><Wall key={i} wall={w} active={!presentation && selected===i} scale={scale}/>)}
+          {presentation?<PresentationWalls walls={walls} doors={doors} openings={exterior.openings}/>:<>
           <DoorLayer doors={doors} enabled={!presentation && !editing && !hand && mode==="select"} active={connection}
             preview={previewDoor} commit={adjustDoor} select={d=>{
               select(null);choose(d.key);pick(rooms.indexOf(d.sides[d.side===-1?0:1]))
@@ -314,6 +315,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
               dragging={{enabled:!presentation && !hand && mode==="select",change:movingOpening,preview:slide,
                 commit:({opening})=>saveOpenings([...items.filter(o=>o.id!==opening.id),opening])}}/>
           </g>
+          </>}
           {!presentation && furniture && !editing && !hand && mode==="select" && fits.map((fit,i)=>{
             const island=fit?.layout.placement?.island
             if(!island?.length) return null
@@ -351,6 +353,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
       <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button></>}
       <button className={button} aria-pressed={dimensions} onClick={()=>{setDimensions(!dimensions);persist(saved,{dimensions:!dimensions})}}><Ruler size={16}/>Dimensions</button>
       <button className={button} aria-pressed={furniture} onClick={()=>{toggleFurniture(!furniture);persist(saved,{furniture:!furniture})}}><BedDouble size={16}/>Furniture</button>
+      <button className={button} aria-pressed={floors} onClick={()=>{toggleFloors(!floors);persist(saved,{floors:!floors})}}>Finishes</button>
       {!presentation && <button className={button} aria-pressed={clearances && furniture} onClick={()=>{persist(saved,{clearances:!clearances || !furniture,furniture:true});toggleClearances(!clearances || !furniture);toggleFurniture(true)}}><Scan size={16}/>Clearances</button>}
       <div className="ml-auto flex">
         {!presentation && <button className={button} aria-label="Pan" aria-pressed={hand} onClick={()=>camera.setHand(!hand)}><Hand size={16}/></button>}
@@ -362,7 +365,7 @@ export default function FreeformPlan({initial,onSave,print=false}) {
           disabled={!history[index+step]} onClick={()=>{stop();persist(history[index+step]);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
       </div>
     </div>
-    {!presentation && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} spec={saved.spec}
+    {!presentation && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior,tags}} spec={saved.spec}
       update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
@@ -389,10 +392,11 @@ export default function FreeformPlan({initial,onSave,print=false}) {
         </>:chosen?<>
           <label>Room function<select className={field} value={kind||""} onChange={e=>{
             const next=saved.tags.filter(t=>t!==tags[room])
-            if(e.target.value) next.push({...chosen.anchor,kind:e.target.value})
+            if(e.target.value || tags[room]?.floor) next.push({...chosen.anchor,kind:e.target.value||undefined,floor:tags[room]?.floor})
             commit(walls,next,saved.connections,(saved.openings||[]).filter(o=>o.id!=="garage-"+ids[room]))
           }}><option value="">Unassigned</option>{options.map(([id,v])=><option key={id} value={id}>{v[0]}</option>)}</select></label>
           <p>{chosen.rectangular?Math.round(rooms[room].w*1000)+" × "+Math.round(rooms[room].h*1000)+" mm clear":"Irregular room · Check clear widths"} · {area(rooms[room].area)}</p>
+          <FloorControls floor={tags[room]?.floor} update={setFloor} connected={group.size>1}/>
           {zones.some(d=>d.sides.includes(rooms[room])) && <p>Open plan · Drag the dashed boundary to adjust the zones. Dimensions run to the dashed line.</p>}
           {chosen.rectangular && kind && <RoomSize key={ids[room]} walls={walls} space={chosen} finished={rooms[room]} apply={next=>{
             if(!next) return tell("Check the dimension and adjacent rooms. The partition must stay connected.")
@@ -403,7 +407,9 @@ export default function FreeformPlan({initial,onSave,print=false}) {
             change(next);pick(selected)
           }}/>}
           {!kind && wing(chosen,walls) && <WingTools key={room+"-"+index} {...{walls,spaces,chosen}} apply={(next,newTags)=>{
-            commit(next,[...saved.tags,...newTags]);stop()
+            if(!newTags.length) change(next)
+            else commit(next,[...saved.tags.filter(t=>t!==tags[room]),...newTags.map(t=>({...t,floor:tags[room]?.floor}))])
+            stop()
           }}/>}
           <ConnectionEditor links={links} room={rooms[room]} active={connection} choose={choose} commit={adjustDoor}/>
           {kind==="passage" && <p>{chosen.rectangular?"Clear passage width · "+dims[0]+" mm":"Check clear width at each turn."} Kept clear of automatic furniture.</p>}

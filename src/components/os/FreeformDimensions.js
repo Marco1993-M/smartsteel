@@ -1,3 +1,4 @@
+import {tone,planWidthMM} from "../../lib/drawingStandard.mjs"
 // Project junctions onto the nearest visible elevation. Inner chains use
 // wall centre lines, outer chains include the two exterior half thicknesses.
 function elevation(walls,k,sign) {
@@ -16,7 +17,7 @@ function elevation(walls,k,sign) {
 
 function Chain({marks,base,sign,scale,overall,presentation}) {
   const y=base+sign*(75+2000+(overall?650*scale:0))
-  const tick=(presentation?65:85)*scale
+  const tick=85*scale
   return <g>
     <path d={`M${marks[0][0]} ${y}H${marks.at(-1)[0]}`} strokeWidth={(presentation?10:14)*scale}/>
     {marks.map(([x,face],i)=>{
@@ -24,7 +25,7 @@ function Chain({marks,base,sign,scale,overall,presentation}) {
       const size=Math.min((presentation?205:255)*scale,span/(String(Math.round(span)).length*.62+.4))
       return <g key={x}>
         <path d={`M${x} ${face+sign*145*scale}V${y+sign*130*scale}`} strokeWidth={(presentation?8:11)*scale} opacity=".55"/>
-        <path d={`M${x-tick} ${y+tick}l${2*tick} ${-2*tick}`} strokeWidth={(presentation?20:30)*scale}/>
+        {presentation?<circle data-tick="" cx={x} cy={y} r={tone.dotRadius*24000*scale/planWidthMM} stroke="none"/>:<path data-tick="" d={`M${x-tick} ${y+tick}l${2*tick} ${-2*tick}`} strokeWidth={30*scale}/>}
         {size>=150*scale && <text x={x-span/2} y={y-90*scale} textAnchor="middle" fontSize={size}
           stroke="white" strokeWidth={60*scale} paintOrder="stroke">{Math.round(span)}</text>}
       </g>

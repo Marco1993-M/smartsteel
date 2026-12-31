@@ -19,7 +19,7 @@ export default function BedroomFurniture({layout,clearances}) {
         </g>)}
       </g>
     </g>
-    <g transform={p.bic.wall.transform}>
+    <g data-bic="" strokeWidth=".024" transform={p.bic.wall.transform}>
       <g transform={`translate(${p.bic.x} 0)`}>
         <rect width={l} height=".6" fill="#edf1f2"/>
         {Array.from({length:modules},(_,i)=><path key={i} d={`M${i*l/modules} 0v.54L${(i+1)*l/modules} 0`} fill="none" strokeWidth=".017"/>)}

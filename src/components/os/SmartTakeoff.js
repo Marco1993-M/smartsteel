@@ -1,3 +1,4 @@
+import {finishGroups} from "./FloorFinishes"
 import {useMemo,useState} from "react"
 import {takeoff} from "../../lib/smartTakeoff.mjs"
 
@@ -16,7 +17,7 @@ function Property({label,value,options,min,max,onChange}) {
   </label>
 }
 
-export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,spec,update}) {
+export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spec,update}) {
   const [panel,setPanel]=useState("")
   const q=useMemo(()=>takeoff({walls,spaces,rooms,doors,exterior},spec),[walls,spaces,rooms,doors,exterior,spec])
   const field=(key,label,min,max,options)=><Property label={label} value={spec[key]} min={min} max={max}
@@ -50,6 +51,12 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,spec,upd
         ].map(([title,...rows])=><div key={title}><strong className="text-slate-900">{title}</strong>
           {rows.map(([label,value])=><div key={label} className="mt-1 flex justify-between gap-2 tabular-nums"><span>{label}</span><b>{value}</b></div>)}
         </div>)}
+      </div>
+      <div className="border-t border-slate-100 pt-2">
+        <strong className="text-slate-900">Net flooring by finish</strong>
+        <div className="mt-1 grid gap-x-5 md:grid-cols-3">
+          {finishGroups(rooms,tags).map(([name,total])=><div key={name} className="flex justify-between gap-2"><span>{name}</span><b>{quantity(total)}</b></div>)}
+        </div>
       </div>
       <p>Concept quantities for the whole plan. Finish all wings before measuring. Internal faces assume flat ceilings and deduct both sides of openings. Slab excludes footings. No waste allowance.</p>
       {q.complex && <p className="text-amber-800">Irregular footprint. Roof area uses a perimeter allowance for overhangs. Gable infill is excluded until individual roofs are defined.</p>}

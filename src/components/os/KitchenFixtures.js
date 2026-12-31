@@ -9,7 +9,7 @@ export default function KitchenFixtures({layout,clearances}) {
         <rect width={length} height=".6"/>
         {modules.map(({x,kind})=><g key={x} data-appliance={kind} transform={`translate(${x} 0)`}>
           <path d="M0 0V.6M.6 0V.6" strokeWidth=".012"/>
-          {kind==="fridge" && <path d="M.03 .03L.57 .57M.57 .03L.03 .57M.1 .54H.5" fill="none"/>}
+          {kind==="fridge" && <><rect width=".6" height=".6"/><path d="M.03 .03L.57 .57M.57 .03L.03 .57M.1 .54H.5" fill="none"/></>}
           {kind==="sink" && <>
             <rect x=".07" y=".13" width=".46" height=".4" rx=".05"/>
             <path d="M.3 .04V.24" strokeWidth=".04"/><circle cx=".3" cy=".36" r=".035"/>
