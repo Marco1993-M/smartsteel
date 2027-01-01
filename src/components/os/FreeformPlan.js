@@ -110,7 +110,7 @@ function RoomSize({walls,space,finished,apply}) {
   </div>
 }
 
-export default function FreeformPlan({initial,onSave,print=false,specMode=false,catalog,saveCatalog}) {
+export default function FreeformPlan({initial,onSave,print=false,printLevel="",printBuilding,specMode=false,catalog,saveCatalog}) {
   const [history,setHistory]=useState(()=>[initial || {walls:[],tags:[],spec:buildingDefaults}])
   const [index,setIndex]=useState(0)
   const [mode,modeTo]=useState(initial?.walls.length?"select":"external")
@@ -125,7 +125,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const [drop,setDrop]=useState(null)
   const drag=useRef(null)
   const root=history[index]
-  const [active,activate]=useState(initial?.previewLevel??"")
+  const [active,activate]=useState(print?printLevel:initial?.previewLevel??"")
   const [review,setReview]=useState(false)
   const [focusIssue,setIssue]=useState(null)
   const [panel,setPanel]=useState("")
@@ -133,7 +133,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const [tool,setTool]=useState("")
   const [underlay,toggle]=useState(true)
   const [preview,drawPreview]=useState(null)
-  const level=!print&&!specMode&&root.levels?.find(l=>l.id===active)
+  const level=!specMode&&root.levels?.find(l=>l.id===active)
   const saved=level||root,walls=ghost||saved.walls
   const guides=level?[...root.walls,...walls]:walls
   const wings=useMemo(()=>{
@@ -218,7 +218,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const roofs=useMemo(()=>roofPlan(walls,saved.spec,rooms),[walls,saved.spec,rooms])
   const building=useMemo(()=>print||specMode?null:buildingSchedule(root),[root,print,specMode])
   const {structure,interior,issues=[]}=building??{}
-  const scheduled=building?.rows.find(r=>r.id===(level?.id||""))
+  const scheduled=(printBuilding??building)?.rows.find(r=>r.id===(level?.id||""))
   const netRoom=i=>!ghost&&level&&scheduled?.roomAreas[i]!=null?scheduled.roomAreas[i]:rooms[i].area
   const activeRoof=roofs.wings.find(w=>w.key===roofKey)??roofs.wings[0]
   function splitRoof(split) {

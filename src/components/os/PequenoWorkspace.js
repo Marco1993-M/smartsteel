@@ -1,4 +1,6 @@
 "use client"
+import {mergeDrawings} from "../../lib/drawingSet.mjs"
+
 
 import PequenoLoader from "./PequenoLoader"
 import { useCallback, useEffect, useRef, useState } from "react"
@@ -795,18 +797,22 @@ export default function PequenoWorkspace({ storage, concept = false }) {
           <SmartForm specMode={tab==="Smart Spec"} openForm={()=>setTab("Smart Form")} key={id} value={project.smartForm} recoveryKey={key + ":form:" + id}
             preview={!storage} failed={!!writeErrors[id]} pending={!!saving} busy={busy || !!missing.length}
             save={smartForm => store({...project,smartForm})}
-            publish={async (design,file) => {
+            images={images} details={{project:project.name,client:client.name,location:project.location||""}}
+            publish={async (design,drawings) => {
               lock(true)
+              const created=drawings.map(d=>({...d,url:URL.createObjectURL(d.file)}))
               try {
-                const url=URL.createObjectURL(file)
-                blobs.current.add(url)
-                const old=images.find(img=>img.designId===design.id)
-                const sheet={id:old?.id || crypto.randomUUID(),designId:design.id,category:"Floor plan",
-                  url,file,name:file.name,caption:old?.caption ?? design.name,include:true}
-                const next=old?images.map(img=>img===old?sheet:img):[...images,sheet]
+                const next=mergeDrawings(images,design,created)
                 await store({id:"library-"+id,kind:"library",projectId:id,images:next})
-                if(old){URL.revokeObjectURL(old.url);blobs.current.delete(old.url)}
+                for(const d of created)blobs.current.add(d.url)
+                for(const old of images)if(!next.some(i=>i.url===old.url)){
+                  URL.revokeObjectURL(old.url);blobs.current.delete(old.url)
+                }
                 setTab("Design concept")
+              } catch(error){
+                for(const d of created)URL.revokeObjectURL(d.url)
+                setAll(prev=>[...prev.filter(r=>r.id!=="library-"+id),...(library?[library]:[])])
+                throw error
               } finally {lock(false)}
             }}>
             <SmartLayout project={project} save={layout => patch(project, { layout })} brief={() => navigate(id, "Brief")} />

@@ -14,19 +14,19 @@ function bounds(data) {
   return {min,max,centre:min.map((n,i)=>(n+max[i])/2000)}
 }
 
-export default function Elevations({walls,roofs,doors,exterior,spec,expanded,expand,interior,inspect}) {
-  const [face,setFace]=useState("Front")
+export default function Elevations({walls,roofs,doors,exterior,spec,expanded,expand,interior,inspect,printFace}) {
+  const [face,setFace]=useState(printFace||"Front")
   const [overlay,show]=useState(inspect)
   const host=useRef(null)
-  const [{width,height},resize]=useState({width:0,height:0})
+  const [{width,height},resize]=useState(printFace?{width:1200,height:550}:{width:0,height:0})
   const {wings}=roofs
   const ready=!!wings.length
   useEffect(()=>{
-    if(!ready) return
+    if(!ready||printFace) return
     const observer=new ResizeObserver(([entry])=>resize(entry.contentRect))
     observer.observe(host.current)
     return ()=>observer.disconnect()
-  },[ready])
+  },[ready,printFace])
   const data=useMemo(()=>ready?smartModel({walls,roofs,doors,exterior,spec}):null,[ready,walls,roofs,doors,exterior,spec])
   const box=useMemo(()=>data&&bounds(data),[data])
   if(!ready) return <p className="my-6 text-sm">Close an exterior outline in Edit to draw elevations.</p>
@@ -36,6 +36,7 @@ export default function Elevations({walls,roofs,doors,exterior,spec,expanded,exp
   const small=width<600
   const scale=Math.min(Math.max(60,width-(small?166:292))/span,(height-116)/(max[1]-min[1]))
   const projection={data,width,height,centre,scale,mid:width/2-(small?36:48),extent:span*scale,zero:height/2+centre[1]*1000*scale}
+  if(printFace)return <ModelDrawing mode="Elevations" {...{face,projection,wings,interior}}/>
   return <div className="mt-3 overflow-hidden rounded-xl border border-stone-200 text-xs">
     <div className="flex flex-wrap items-center gap-1 bg-stone-50 p-2 font-semibold">
       {Object.keys(directions).map(d=><button type="button" key={d} aria-pressed={d===face}

@@ -36,6 +36,7 @@ export default function ConceptEditor({ workspace }) {
   const urls = useRef(new Set())
   const included = useMemo(() => images.filter((item) => item.include), [images])
   const brief = workspace?.brief || localDetails
+  const outdated=included.filter(img=>img.designId&&brief.smartForm?.designs?.some(d=>d.id===img.designId&&(d.updated??0)!==img.designUpdated))
   const [editing, setEditing] = useState(null)
   const sections = useMemo(
     () =>
@@ -387,6 +388,9 @@ export default function ConceptEditor({ workspace }) {
             {error}
           </p>
         )}
+        {!!outdated.length&&<p role="status" className="rounded-lg bg-orange-50 p-3 text-xs text-orange-900">
+          Review {outdated.length} drawing sheet(s) in Smart Form before sending. Their design has changed or the published version is unknown.
+        </p>}
         <button
           onClick={download}
           disabled={!ready || !!busy}

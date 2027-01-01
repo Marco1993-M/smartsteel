@@ -35,13 +35,13 @@ function mesh(triangles,glazing=false) {
 }
 
 const button="flex items-center gap-1.5 rounded-lg px-3 py-2 hover:bg-stone-100 aria-pressed:bg-orange-50 aria-pressed:text-[#ab3218]"
-export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,expand,interior,inspect}) {
+export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,expand,interior,inspect,printView}) {
   const host=useRef(null),api=useRef(null)
   const hasDeck=!!interior?.boxes.length
   const [off,toggle]=useState(inspect&&hasDeck)
   const [isolate,solo]=useState(false)
   const [error,setError]=useState(false)
-  const [view,setView]=useState(inspect&&hasDeck?"Mezzanine":"Courtyard")
+  const [view,setView]=useState(printView||(inspect&&hasDeck?"Mezzanine":"Courtyard"))
   const [mode,setMode]=useState("Model")
   const [face,setFace]=useState("Front")
   const [fraction,setFraction]=useState(.61)
@@ -54,9 +54,9 @@ export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,exp
     if(!ready) return
     const node=host.current
     let renderer
-    try {renderer=new T.WebGLRenderer({antialias:true,alpha:true})}
+    try {renderer=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:!!printView})}
     catch {setError(true);return}
-    renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+    renderer.setPixelRatio(printView?2:Math.min(devicePixelRatio,2))
     renderer.shadowMap.enabled=true
     renderer.shadowMap.type=T.PCFShadowMap
     node.appendChild(renderer.domElement)
@@ -114,6 +114,7 @@ export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,exp
         if(directions[name]) {if(renderer.clippingPlanes.length) ink.draw(scene,camera)}
         else if(active || !renderer.extensions.has("EXT_color_buffer_float")) renderer.render(scene,camera)
         else composer.render()
+        if(printView&&name===printView)renderer.domElement.dataset.ready="true"
       })
     }
     const fit=()=>{
@@ -180,7 +181,7 @@ export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,exp
       renderer.domElement.remove()
       api.current=null
     }
-  },[ready,walls,roofs,doors,exterior,spec,interior])
+  },[ready,walls,roofs,doors,exterior,spec,interior,printView])
   useEffect(()=>{
     if(!api.current) return
     api.current.roof.visible=drawing||(!off&&!isolate)
@@ -190,6 +191,7 @@ export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,exp
   },[view,off,roofs,drawing,face,isolate,interior])
   useEffect(()=>{api.current?.cut(axis,sign,section?at:null)},[axis,sign,section,at,roofs])
   if(!ready) return <p className="my-6 text-sm">Close an exterior outline in Edit to start Smart 3D.</p>
+  if(printView)return error?<p role="alert">WebGL unavailable for 3D export.</p>:<div ref={host} style={{width:1280,height:960}}/>
   return <div className="mt-3 overflow-hidden rounded-xl border border-stone-200 bg-[#f6f4eb]">
     <div className="flex flex-wrap items-center gap-1 border-b border-black/5 bg-white/70 p-2 text-xs font-semibold">
       <div className="mr-2 flex rounded-lg bg-stone-100 p-0.5">
