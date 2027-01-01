@@ -15,8 +15,9 @@ export function StairPanel({level,report,update,stair,conflicts,snapStairs,toggl
     {!s?<button className={btn} onClick={()=>update({stair:newStair(level.deck)})}>+ Add staircase</button>:<>
       <div className="flex items-center justify-between">
         <label><input type="checkbox" checked={snapStairs} onChange={e=>toggleSnap(e.target.checked)}/> Snap to fit</label>
-        <button className={btn} onClick={findFit}>Find fit</button>
+        <button className={btn} onClick={()=>findFit(false)}>Find fit</button>
       </div>
+      {level.type==="mezzanine"&&<button className={btn} onClick={()=>findFit(true)}>Align top step to floor edge</button>}
       {snapMessage&&<p role="status" className="text-orange-800">{snapMessage}</p>}
       <Property label="Stair layout" options={["Straight","L-shaped","U-shaped"]} value={s.shape} onChange={shape=>patch({shape})}/>
       <div className="flex gap-1"><button className={btn} onClick={()=>patch({angle:(s.angle+90)%360})}>Rotate 90°</button>
@@ -32,7 +33,7 @@ export function StairPanel({level,report,update,stair,conflicts,snapStairs,toggl
         </div><button className={btn} onClick={()=>{const {x,y}=newStair(level.deck);patch({x,y})}}>Centre on floor</button></details>
       <p>Drag in Select. Hold Option or Alt for free placement.</p>
       <p className={label}>{stair.count} risers × {stair.rise.toFixed(1)} mm{stair.second?" · "+stair.first+" + "+stair.second:""}</p>
-      {stair.valid&&<p>{stair.opening.toFixed(2)} m² opening · {stair.clearance==null?"Headroom unverified":Math.floor(stair.clearance)+" mm min. to roof plane"}</p>}
+      {stair.valid&&<p>{stair.opening?stair.opening.toFixed(2)+" m² opening":"Edge access · no floor cut"} · {stair.clearance==null?"Headroom unverified":Math.floor(stair.clearance)+" mm min. to roof plane"}</p>}
       {conflicts.length>0&&<p role="alert" className="text-orange-800">Check ground floor overlap · {conflicts.join(", ")}</p>}
       {stair.warnings.map(w=><p key={w} role="alert" className="text-orange-800">{w}</p>)}
       <button className="justify-self-start text-red-700" onClick={()=>update({stair:null})}>Remove staircase</button>

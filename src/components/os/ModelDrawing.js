@@ -3,7 +3,7 @@ import {useMemo} from "react"
 import {sectionRange,sliceSolids} from "../../lib/modelSection.mjs"
 
 const accent="#e84623"
-export function ModelDrawing({mode,face,at,wings,projection}) {
+export function ModelDrawing({mode,face,at,wings,projection,interior,overlay}) {
   const {axis,sign}=sectionRange(wings,face)
   const {width,height,scale,zero,mid,centre,data,extent}=projection
   const section=mode==="Section"
@@ -17,6 +17,7 @@ export function ModelDrawing({mode,face,at,wings,projection}) {
     else if(["Gable","Hip"].includes(config.roof)) levels.set(Math.round(config.height+rise),"Ridge")
     else if(config.roof==="Mono-pitch") levels.set(Math.round(config.height+rise),"High")
   }
+  for(const value of interior?.datums??[])levels.set(value,"Mezz.")
   const left=mid-extent/2,right=mid+extent/2
   const font=width<600?9:11
   const pad=font*9
@@ -32,6 +33,24 @@ export function ModelDrawing({mode,face,at,wings,projection}) {
   const cap=polygons.map(poly=>"M"+poly.map(([u,v])=>x(u)+","+y(v)).join("L")+"Z").join("")
   return <svg className="pointer-events-none absolute inset-0" width="100%" height="100%" aria-label="Architectural levels in millimetres">
     {!section && <ElevationDrawing {...{data,axis,sign,x,y,scale,left,right,zero,width,wings}}/>}
+    {overlay&&!section&&<g data-mezzanine-overlay="" strokeLinejoin="round">
+      <rect width="100%" height="100%" fill="#f6f4eb" opacity=".56"/>
+      {["deck","riser","landing","tread","guard"].map(part=>{
+        const paths=new Set()
+        for(const box of interior.boxes)if(box.part===part) {
+          const a=axis===0?box.y:box.x,b=a+(axis===0?box.h:box.w)
+          const slope=box.slope??0
+          if(slope&&box.axis===(axis===0?"y":"x"))
+            paths.add(`M${x(a)} ${y(box.base)}L${x(b)} ${y(box.base+slope)}V${y(box.top+slope)}L${x(a)} ${y(box.top)}Z`)
+          else paths.add(`M${x(a)} ${y(box.base+Math.min(0,slope))}H${x(b)}V${y(box.top+Math.max(0,slope))}H${x(a)}Z`)
+        }
+        const d=[...paths].join("")
+        return <g key={part}>
+          <path d={d} fill="#555" stroke="#252525" strokeWidth={part==="guard"?.7:1.6}/>
+          {part!=="guard"&&<path d={d} fill={part==="tread"?"#555":"#dfdfdf"} strokeWidth=".35" stroke="#dfdfdf"/>}
+        </g>
+      })}
+    </g>}
     <path d={`M${Math.max(8,left-24)} ${zero}H${right+15}`} stroke="#393a35" strokeWidth="1.5"/>
     {cap && <path data-cut="" d={cap} fill="#383b39" stroke="#212523" strokeWidth=".55"/>}
     <g fontFamily="monospace" fontSize={font} fill={accent}>

@@ -1,3 +1,4 @@
+import {mezzanineModel} from "../../lib/mezzanineModel.mjs"
 import {StairDrawing,StairPanel} from "./StairTools"
 import {stairLayout,stairFloor,groundConflicts,stairSnap} from "../../lib/formStairs.mjs"
 import {LevelPanel,Underlay} from "./LevelTools"
@@ -139,7 +140,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const currentLevel=useMemo(()=>stairFloor(dragStair&&level?{...level,stair:dragStair}:level,wings),[dragStair,level,wings])
   const report=useMemo(()=>currentLevel?.deck?deckReport(currentLevel,wings):null,[currentLevel,wings])
   const groundPlan=useMemo(()=>{
-    if(!level?.stair)return null
+    if(!level)return null
     const lower=enclosed(root.walls)
     return connectRooms(lower,lower.map(s=>root.tags.find(t=>s.cells.some(c=>contains(c,t)))),
       lower.map((_,i)=>root.ids?.[i]?.id??"room"+i),root.connections,root.walls,root.openings)
@@ -208,6 +209,9 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     commit(walls,saved.tags,settings)
   }
   const roofs=useMemo(()=>roofPlan(walls,saved.spec,rooms),[walls,saved.spec,rooms])
+  const groundRoofs=useMemo(()=>({wings}),[wings])
+  const structure=level?{walls:root.walls,roofs:groundRoofs,doors:groundPlan.doors,exterior:groundPlan.exterior,spec:root.spec}:{walls,roofs,doors,exterior,spec:saved.spec}
+  const interior=useMemo(()=>model?mezzanineModel(root.levels,level?wings:roofs.wings):null,[model,root.levels,level,wings,roofs])
   const activeRoof=roofs.wings.find(w=>w.key===roofKey)??roofs.wings[0]
   function splitRoof(split) {
     const spec=saved.spec??buildingDefaults
@@ -568,7 +572,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
           {level&&report&&<StairDrawing level={currentLevel} stair={report.stair} report={report} scale={scale} enabled={!editing&&!hand&&mode==="select"&&!tool}/>}
           {!level&&!presentation&&root.levels?.filter(l=>l.stair).map(l=>{
             const floor=stairFloor(l,l.type==="storey"?envelope(l):[])
-            return floor.deck&&<StairDrawing key={l.id} level={l} stair={stairLayout(floor)} lower scale={scale}/>
+            return floor.deck&&<StairDrawing key={l.id} level={l} stair={stairLayout(floor,l.type==="mezzanine"?roofs.wings:[])} lower scale={scale}/>
           })}
           {level&&tool&&<rect x={view.x} y={view.y} width={24000*scale} height={16000*scale} fill="transparent" className="cursor-crosshair"/>}
           {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
@@ -599,7 +603,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
         <option value="mezzanine">+ Mezzanine</option><option value="storey">+ Upper floor</option>
       </select>
       <div className="flex flex-wrap rounded-lg bg-slate-200/70 p-0.5">
-        {(level?["Edit"]:["Edit","Roof Plan","Presentation","Elevations","Smart 3D"]).map((label,i)=><button key={label} type="button" className={button}
+        {["Edit","Roof Plan","Presentation","Elevations","Smart 3D"].map((label,i)=>level&&(level.type!=="mezzanine"?i>0:i===1||i===2)?null:<button key={label} type="button" className={button}
           aria-pressed={(model||(roof?1:presentation?2:0))===i} onClick={()=>{
             if((model||(roof?1:presentation?2:0))===i) return
             stop();camera.setHand(false);setRoof(i===1);present(i===2);setModel(i>=3?i:0)
@@ -637,10 +641,11 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
       </div>
       </>}
     </div>
-    {model===3 && <Elevations {...{walls,roofs,doors,exterior,expanded}} spec={saved.spec} expand={camera.expand}/>}
-    {model===4 && <SmartModel {...{walls,roofs,doors,exterior,expanded}} expand={camera.expand} spec={saved.spec}/>}
+    {model===3 && <Elevations {...structure} {...{expanded,interior}} inspect={!!level} expand={camera.expand}/>}
+    {model===4 && <SmartModel {...structure} {...{expanded,interior}} inspect={!!level} expand={camera.expand}/>}
+    {!!model&&interior.warnings.map(w=><p key={w} className="text-xs text-orange-800">{w}</p>)}
     <div hidden={!!model}>
-    {level&&<p className="mt-2 text-xs text-slate-500">Upper level plan · Roof, elevations, Smart 3D and exports currently show the ground floor only.</p>}
+    {level&&<p className="mt-2 text-xs text-slate-500">Roof plan and exports use the ground floor. Smart 3D and elevations include mezzanines only above ground.</p>}
     {!level && !model && !presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} tags={effectiveTags} spec={saved.spec}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
@@ -648,9 +653,9 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
       </div>
       {roof?<RoofPanel plan={roofs} active={activeRoof} select={selectRoof} update={changeRoof} splitRoof={splitRoof}/>:<div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
         {level?.type==="storey"&&!report&&<p>Enclose a single rectangular upper wing to enable stairs from ground level.</p>}
-        {level&&report&&<StairPanel snapStairs={snapStairs} toggleSnap={v=>{setSnapStairs(v);snapStatus("")}} snapMessage={snapMessage} findFit={()=>{
-          const next=stairSnap(currentLevel,wings,groundPlan)(currentLevel.stair)
-          if(!next)return snapStatus("No fit found. Rotate the stair or adjust the floor or roof.")
+        {level&&report&&<StairPanel snapStairs={snapStairs} toggleSnap={v=>{setSnapStairs(v);snapStatus("")}} snapMessage={snapMessage} findFit={edgeOnly=>{
+          const next=stairSnap(currentLevel,wings,groundPlan)(currentLevel.stair,edgeOnly)
+          if(!next)return snapStatus(edgeOnly?"No clear approach at this edge. Rotate the stair or move the deck edge.":"No fit found. Rotate the stair or adjust the floor or roof.")
           stop();modeTo("select");camera.setHand(false);updateLevel({stair:next})
           snapStatus("Nearest position found. Check the warnings below.")
         }} level={currentLevel} report={report} stair={report.stair} conflicts={report.stair?groundConflicts(report.stair,groundPlan):[]} update={patch=>{stop();modeTo("select");camera.setHand(false);updateLevel(patch)}}/>}
