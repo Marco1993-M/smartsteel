@@ -38,7 +38,7 @@ export function deckReport(level,wings) {
   const a=level.deck
   if(!a||validateDeck(level,wings))return null
   const stair=stairLayout(level,wings)
-  if(stair?.valid)level={...level,voids:[...level.voids,...stair.rectangles]}
+  if(stair?.valid)level={...level,voids:[...level.voids,...stair.cuts]}
   const wing=wings.find(w=>fits(w.base,a)),planes=roofPlanes(wing)
   const clearance=(x,y)=>Math.min(...planes.map(f=>f(x,y)))-level.ffl
   const cuts=(k,s)=>{

@@ -61,13 +61,21 @@ export function stairLayout(level,wings=[]) {
   if(w<750||rise>200||g<250||first*rise>3000||second*rise>3000)
     warnings.push("Review width, rise, going or flight height against Part M.")
   const inside=r=>fits(level.deck,r)&&!level.voids.some(v=>overlaps(v,r))
-  const valid=rectangles.every(inside)&&rectangles.reduce((n,r)=>n+r.w*r.h,0)+level.voids.reduce((n,r)=>n+r.w*r.h,0)<level.deck.w*level.deck.h
-  if(!valid)warnings.push("Opening inactive. Move the whole stair inside the floor and clear of other voids.")
+  const wing=wings.find(w=>fits(w.base,level.deck))
+  const deck=level.deck
+  const cuts=rectangles.map(r=>{
+    const x=Math.max(deck.x,r.x),y=Math.max(deck.y,r.y)
+    return {x,y,w:Math.min(deck.x+deck.w,r.x+r.w)-x,h:Math.min(deck.y+deck.h,r.y+r.h)-y}
+  }).filter(r=>r.w>0&&r.h>0)
+  const opening=cuts.reduce((n,r)=>n+r.w*r.h,0)
+  const valid=inside(arrival)&&rectangles.every(r=>fits(wing?.base??deck,r))&&
+    !level.voids.some(v=>cuts.some(r=>overlaps(r,v)))&&
+    opening+level.voids.reduce((n,r)=>n+r.w*r.h,0)<deck.w*deck.h
+  if(!valid)warnings.push("Opening inactive. Keep the top landing on the floor and the stair in its roof bay, clear of voids.")
   if(!inside(arrival))warnings.push("Allow a clear top landing on the floor.")
   if(level.walls.some(w=>[arrival,...rectangles].some(r=>overlaps(r,solid(w)))))warnings.push("Check upper walls at the stair and landing.")
   if(approach.w&&overlaps(approach,level.deck)&&level.ffl-level.thickness<2100)
     warnings.push("Review clearance beneath the floor at the foot of the stair.")
-  const wing=wings.find(w=>fits(w.base,level.deck))
   let clearance=null
   if(wing&&valid&&fits(wing.base,arrival)) {
     const planes=roofPlanes(wing)
@@ -77,7 +85,7 @@ export function stairLayout(level,wings=[]) {
     if(clearance<Math.max(2100,level.target))warnings.push("Low roof clearance on stair or top landing.")
   }
   return {samples,count,rise,first,second,rectangles,path,lines,exit,valid,arrival,approach,clearance,warnings,
-    opening:rectangles.reduce((n,r)=>n+r.w*r.h,0)/1e6}
+    cuts,opening:opening/1e6}
 }
 
 // For a single enclosed upper bay, work in absolute roof heights.
@@ -139,9 +147,11 @@ export function stairSnap(level,wings,ground) {
   const lower=[...shape.rectangles,shape.approach]
   const limits={}
   for(const [k,size] of [["x","w"],["y","h"]]) {
+    const a=shape.arrival
     const lo=Math.min(...upper.map(r=>r[k]))-s[k]
     const hi=Math.max(...upper.map(r=>r[k]+r[size]))-s[k]
-    limits[k]={lo:deck[k]-lo,hi:deck[k]+deck[size]-hi}
+    limits[k]={lo:Math.max(wing.base[k]-lo,deck[k]+s[k]-a[k]),
+      hi:Math.min(wing.base[k]+wing.base[size]-hi,deck[k]+deck[size]+s[k]-a[k]-a[size])}
   }
   const samples=shape.samples.slice()
   const a=shape.arrival
@@ -187,6 +197,9 @@ export function stairSnap(level,wings,ground) {
     return [...values].filter(v=>v>=lo&&v<=hi)
   }
   const xs=axis("x","w"),ys=axis("y","h")
+  const [p,q]=shape.exit
+  const n=p.x===q.x?"x":"y",size=n==="x"?"w":"h"
+  const flush=s[n]+deck[n]+(shape.arrival[n]===p[n]?0:deck[size])-p[n]
   const clear=[],review=[]
   for(const x of xs)for(const y of ys) {
     if(blocked.some(r=>x>r.x&&x<r.x+r.w&&y>r.y&&y<r.y+r.h))continue
@@ -199,10 +212,11 @@ export function stairSnap(level,wings,ground) {
     ;(conflicts.length?review:clear).push({x,y})
   }
   const choices=clear.length?clear:review
-  return target=>{
+  return (target,edgeOnly=false)=>{
     let best=null,distance=Infinity
-    for(const p of choices) {
-      const d=(p.x-target.x)**2+(p.y-target.y)**2
+    for(const p of edgeOnly?[...clear,...review]:choices) {
+      if(edgeOnly&&p[n]!==flush)continue
+      const d=(p.x-target.x)**2+(p.y-target.y)**2-(p[n]===flush?180**2:0)
       if(d<distance){distance=d;best=p}
     }
     return best?{...s,...best}:null

@@ -27,7 +27,7 @@ export function roofPlanes({base,config,vertical}) {
   return [pair[Number(vertical===reverse)]]
 }
 
-export function smartModel({walls,roofs,doors,exterior,spec}) {
+export function smartModel({walls,roofs,doors,exterior,spec,interior}) {
   const layers={body:[],roof:[]}
   const wingData=roofs.wings.map(w=>({...w,planes:roofPlanes(w)}))
   const thickness=spec?.slab??100,defaultHeight=spec?.height??2700
@@ -207,6 +207,17 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
         const l=Math.max(a,x-half),u=Math.min(b,x+half)
         panel(sill,head,frame,76,l,u,reveal)
         if(!garage && !door) panel(sill+48,head-55,"#606464",9,l,u,reveal+sign*42)
+      }
+    }
+  }
+  if(interior?.boxes.length) {
+    layers.interior=[]
+    finish=undefined
+    for(const r of interior.boxes) {
+      if(!r.axis)block("interior",r,r.base,r.top,r.color)
+      else {
+        const offset=(x,y)=>r.slope*(r.axis==="x"?(x-r.x)/r.w:(y-r.y)/r.h)
+        prism("interior",corners(r),(x,y)=>r.base+offset(x,y),(x,y)=>r.top+offset(x,y),r.color)
       }
     }
   }
