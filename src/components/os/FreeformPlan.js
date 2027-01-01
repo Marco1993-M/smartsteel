@@ -1,3 +1,7 @@
+import {StairDrawing,StairPanel} from "./StairTools"
+import {stairLayout,stairFloor,groundConflicts,stairSnap} from "../../lib/formStairs.mjs"
+import {LevelPanel,Underlay} from "./LevelTools"
+import {newLevel,withLevel,rectangle,envelope,validateDeck,deckReport} from "../../lib/formLevels.mjs"
 import WingActions from "./WingActions"
 import {swapRooms} from "../../lib/formMoves.mjs"
 import {standardWall} from "../../lib/smartSpec.mjs"
@@ -116,8 +120,31 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const [ghost,show]=useState(null)
   const [drop,setDrop]=useState(null)
   const drag=useRef(null)
-  const saved=history[index],walls=ghost||saved.walls
-  const camera=usePlanView(walls)
+  const root=history[index]
+  const [active,activate]=useState(initial?.previewLevel??"")
+  const [tool,setTool]=useState("")
+  const [underlay,toggle]=useState(true)
+  const [preview,drawPreview]=useState(null)
+  const level=!print&&!specMode&&root.levels?.find(l=>l.id===active)
+  const saved=level||root,walls=ghost||saved.walls
+  const guides=level?[...root.walls,...walls]:walls
+  const wings=useMemo(()=>{
+    if(!level)return []
+    if(level.type!=="storey")return envelope(root)
+    return envelope(level).map(w=>({...w,config:{...w.config,height:w.config.height+level.ffl}}))
+  },[root,level])
+  const [snapStairs,setSnapStairs]=useState(true)
+  const [snapMessage,snapStatus]=useState("")
+  const [dragStair,moveStair]=useState(null)
+  const currentLevel=useMemo(()=>stairFloor(dragStair&&level?{...level,stair:dragStair}:level,wings),[dragStair,level,wings])
+  const report=useMemo(()=>currentLevel?.deck?deckReport(currentLevel,wings):null,[currentLevel,wings])
+  const groundPlan=useMemo(()=>{
+    if(!level?.stair)return null
+    const lower=enclosed(root.walls)
+    return connectRooms(lower,lower.map(s=>root.tags.find(t=>s.cells.some(c=>contains(c,t)))),
+      lower.map((_,i)=>root.ids?.[i]?.id??"room"+i),root.connections,root.walls,root.openings)
+  },[root,level])
+  const camera=usePlanView(guides)
   const {view,hand,expanded}=camera
   const [model,setModel]=useState(print?0:initial?.previewElevations?3:initial?.previewModel?4:0)
   const [roof,setRoof]=useState(!print && !!initial?.previewRoof)
@@ -133,7 +160,8 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     spaces.map(s=>saved.tags.find(t=>s.cells.some(c=>contains(c,t)))),[spaces,saved,ghost])
   const [dimensions,setDimensions]=useState(initial?.display?.dimensions??true)
   function persist(plan,changes={}) {
-    onSave?.({...plan,display:{dimensions,furniture,floors,clearances,...changes}})
+    const edited={...plan,display:{dimensions,furniture,floors,clearances,...changes}}
+    onSave?.(level?withLevel(root,edited):edited)
   }
   const [editing,setEditing]=useState(false)
   const [draft,edit]=useState(null)
@@ -233,7 +261,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const distance=length?Number(length):start&&cursor?Math.abs(dir[0]?cursor.x-start.x:cursor.y-start.y):0
   const target=start && {x:start.x+dir[0]*distance,y:start.y+dir[1]*distance}
   function stop() {
-    setDrop(null);edit(null);setEditing(false);choose("");setStart(null);type("");tell("");pick(null);select(null);show(null);drag.current=null
+    snapStatus("");moveStair(null);setTool("");drawPreview(null);setDrop(null);edit(null);setEditing(false);choose("");setStart(null);type("");tell("");pick(null);select(null);show(null);drag.current=null
   }
   function commit(next,labels=saved.tags,connections=saved.connections,openings=saved.openings,spec=saved.spec) {
     if(specMode && !spec?.wallAssembly) spec={...buildingDefaults,...spec,wallAssembly:standardWall}
@@ -257,9 +285,35 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     } catch(error) {tell(error.message)}
   }
   function record(result) {
+    const edited={...saved,...result,display:{dimensions,furniture,floors,clearances}}
+    push(level?withLevel(root,edited):edited)
+  }
+  function push(result) {
     const entries=[...history.slice(0,index+1),result].slice(-80)
-    persist(entries.at(-1))
+    onSave?.(result)
     setHistory(entries);setIndex(entries.length-1);tell("")
+  }
+  function switchLevel(id) {
+    stop();modeTo("select");setModel(0);setRoof(false);present(false);camera.setHand(false);activate(id)
+  }
+  function addLevel(type) {
+    const levels=root.levels??[]
+    const highest=Math.max(0,...levels.map(l=>l.ffl))
+    const ffl=type==="mezzanine"&&!levels.some(l=>l.ffl===2700)?2700:highest+3000
+    const item=newLevel(type,ffl,crypto.randomUUID())
+    if(type==="storey"&&levels.some(l=>l.type==="storey"))item.name="Upper floor "+(levels.filter(l=>l.type==="storey").length+1)
+    if(levels.some(l=>l.name===item.name))item.name+=" "+(levels.length+1)
+    push(withLevel(root,item));switchLevel(item.id);camera.fit()
+    if(type==="mezzanine")setTool("Floor")
+  }
+  function updateLevel(patch) {
+    const next={...level,...patch}
+    if(patch.thickness)next.spec={...next.spec,slab:patch.thickness}
+    if(next.ffl<=next.thickness||root.levels.some(l=>l.id!==next.id&&l.ffl===next.ffl))return tell("Choose a distinct FFL above the floor thickness.")
+    const issue=validateDeck(next,wings)
+    if(issue&&(patch.deck||patch.voids))return tell(issue)
+    record(next)
+    if(patch.deck||patch.voids)setTool("")
   }
   function change(next) {
     commit(next,matchRooms(enclosed(saved.walls),saved.tags,enclosed(next)).filter(Boolean))
@@ -279,7 +333,18 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     if(!e.isPrimary || camera.begin(e) || e.button!==0) return
     e.currentTarget.focus({preventScroll:true})
     if(editing) return
-    const p=point(e),q=snap(p,walls)
+    const p=point(e),q=snap(p,guides)
+    if(level?.stair&&mode==="select"&&!tool&&e.target.closest("[data-stair]")) {
+      snapStatus("")
+      drag.current={id:e.pointerId,stair:level.stair,origin:p,find:snapStairs?stairSnap(currentLevel,wings,groundPlan):null}
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
+    if(level&&tool) {
+      drag.current={id:e.pointerId,deck:q}
+      e.currentTarget.setPointerCapture(e.pointerId)
+      tell("");return
+    }
     tell("")
     if(mode!=="select") {
       if(!start) {setStart(q);hover(q);return}
@@ -335,6 +400,17 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     if(camera.move(e) || hand) return
     const p=point(e),d=drag.current
     if(d && d.id===e.pointerId) {
+      if(d.stair) {
+        const shift=k=>Math.round((d.stair[k]+p[k]-d.origin[k])/50)*50
+        const target={...d.stair,x:shift("x"),y:shift("y")}
+        d.next=d.find&&!e.altKey?d.find(target):target
+        snapStatus(d.next?"":"No fit found. Rotate the stair or adjust the floor or roof.")
+        moveStair(d.next);return
+      }
+      if(d.deck) {
+        d.shape=rectangle(d.deck,snap(p,guides))
+        drawPreview(d.shape);return
+      }
       if(d.source!=null) {
         d.to=spaces.findIndex(s=>s.cells.some(c=>contains(c,p)))
         setDrop(d.to)
@@ -356,7 +432,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
       d.next=delta?moveRun(saved.walls,d.i,delta):null
       show(d.next);tell(delta&&!d.next?"Move would break a junction or overlap another wall.":"")
     } else if(mode!=="select") {
-      const q=snap(p,walls)
+      const q=snap(p,guides)
       hover(q)
       if(start && !length) aim(direction(start,q))
     }
@@ -366,6 +442,16 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     const d=drag.current
     if(!d || d.id!==e.pointerId) return
     drag.current=null;show(null)
+    if(d.stair) {
+      moveStair(null)
+      if(e.type==="pointerup"&&d.next)updateLevel({stair:d.next})
+      return
+    }
+    if(d.deck) {
+      drawPreview(null)
+      if(e.type==="pointerup"&&d.shape)updateLevel(tool==="Floor"?{deck:d.shape}:{voids:[...level.voids,d.shape]})
+      return
+    }
     if(d.source!=null) {
       setDrop(null)
       if(e.type==="pointerup" && d.to!=null && d.to!==d.source)
@@ -445,8 +531,9 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
           {presentation && <><style>{planStyle}</style>{!print && <rect x={view.x} y={view.y} width={24000*view.scale} height={16000*view.scale} fill={conceptPaper}/>}</>}
           {!presentation && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
           <rect x={view.x-24000*scale} y={view.y-16000*scale} width={72000*scale} height={48000*scale} fill="url(#metreDots)"/></>}
+          {level&&<Underlay ground={root} level={currentLevel} {...{underlay,scale,report,preview}}/>}
           {dimensions && <FreeformDimensions walls={walls} scale={scale} presentation={presentation}/>}
-          {!presentation && spaces.map((s,i)=><g key={i}>{s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"}/>)}</g>)}
+          {!presentation && spaces.map((s,i)=><g key={i}>{s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"} opacity={level?.type==="mezzanine"?.4:1}/>)}</g>)}
           {!presentation && walls.map((w,i)=><Wall key={i} wall={w} active={!presentation && selected===i} scale={scale}/>)}
           <FloorLayer {...{spaces,rooms,presentation,doors}} tags={floors?effectiveTags:[]} pen={paperMM*pens.hatch}/>
           {spaces.map((s,i)=><g key={i} data-space={i}>
@@ -478,6 +565,12 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
             fit?.layout.manual && fit.layout.placement.pieces.map(({box},j)=>
               <rect key={i+"-"+j} data-piece={j} x={box.x*1000} y={box.y*1000} width={box.w*1000} height={box.h*1000}
                 fill="transparent" stroke={i===room && j===piece?orange:"none"} strokeWidth={32*scale} className="cursor-grab"/>))}
+          {level&&report&&<StairDrawing level={currentLevel} stair={report.stair} report={report} scale={scale} enabled={!editing&&!hand&&mode==="select"&&!tool}/>}
+          {!level&&!presentation&&root.levels?.filter(l=>l.stair).map(l=>{
+            const floor=stairFloor(l,l.type==="storey"?envelope(l):[])
+            return floor.deck&&<StairDrawing key={l.id} level={l} stair={stairLayout(floor)} lower scale={scale}/>
+          })}
+          {level&&tool&&<rect x={view.x} y={view.y} width={24000*scale} height={16000*scale} fill="transparent" className="cursor-crosshair"/>}
           {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
             transform={`translate(${s.anchor.x} ${s.anchor.y}) rotate(${s.h>s.w && s.w<2600?-90:0})`}
             fill={ink} stroke="white" strokeWidth={78*scale} strokeLinejoin="round" textAnchor="middle" paintOrder="stroke">
@@ -499,8 +592,14 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   if(print) return drawing
   return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
     <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-sm">
+      <select aria-label="Drawing level" className="max-w-56 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold" value={level?.id??""}
+        onChange={e=>["mezzanine","storey"].includes(e.target.value)?addLevel(e.target.value):switchLevel(e.target.value)}>
+        <option value="">Ground floor · ±0</option>
+        {root.levels?.map(l=><option key={l.id} value={l.id}>{l.name} · +{l.ffl}</option>)}
+        <option value="mezzanine">+ Mezzanine</option><option value="storey">+ Upper floor</option>
+      </select>
       <div className="flex flex-wrap rounded-lg bg-slate-200/70 p-0.5">
-        {["Edit","Roof Plan","Presentation","Elevations","Smart 3D"].map((label,i)=><button key={label} type="button" className={button}
+        {(level?["Edit"]:["Edit","Roof Plan","Presentation","Elevations","Smart 3D"]).map((label,i)=><button key={label} type="button" className={button}
           aria-pressed={(model||(roof?1:presentation?2:0))===i} onClick={()=>{
             if((model||(roof?1:presentation?2:0))===i) return
             stop();camera.setHand(false);setRoof(i===1);present(i===2);setModel(i>=3?i:0)
@@ -532,20 +631,33 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
         <button className={button} aria-label="Zoom in" onClick={()=>camera.zoom(.8)}><Plus size={16}/></button>
         <button className={button} aria-label={expanded?"Exit full screen":"Full screen"} onClick={()=>camera.expand(!expanded)}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
         {!presentation && [-1,1].map(step=><button key={step} aria-label={step<0?"Undo Smart Form":"Redo Smart Form"} className={button}
-          disabled={!history[index+step]} onClick={()=>{stop();persist(history[index+step]);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
+          disabled={!history[index+step]} onClick={()=>{const next=history[index+step]
+            switchLevel(next.levels?.some(l=>l.id===active)?active:next.levels?.find(l=>!root.levels?.some(r=>r.id===l.id))?.id??"")
+            onSave?.(next);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
       </div>
       </>}
     </div>
     {model===3 && <Elevations {...{walls,roofs,doors,exterior,expanded}} spec={saved.spec} expand={camera.expand}/>}
     {model===4 && <SmartModel {...{walls,roofs,doors,exterior,expanded}} expand={camera.expand} spec={saved.spec}/>}
     <div hidden={!!model}>
-    {!model && !presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} tags={effectiveTags} spec={saved.spec}/>}
+    {level&&<p className="mt-2 text-xs text-slate-500">Upper level plan · Roof, elevations, Smart 3D and exports currently show the ground floor only.</p>}
+    {!level && !model && !presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} tags={effectiveTags} spec={saved.spec}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
         {drawing}
       </div>
       {roof?<RoofPanel plan={roofs} active={activeRoof} select={selectRoof} update={changeRoof} splitRoof={splitRoof}/>:<div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
-        <div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>
+        {level?.type==="storey"&&!report&&<p>Enclose a single rectangular upper wing to enable stairs from ground level.</p>}
+        {level&&report&&<StairPanel snapStairs={snapStairs} toggleSnap={v=>{setSnapStairs(v);snapStatus("")}} snapMessage={snapMessage} findFit={()=>{
+          const next=stairSnap(currentLevel,wings,groundPlan)(currentLevel.stair)
+          if(!next)return snapStatus("No fit found. Rotate the stair or adjust the floor or roof.")
+          stop();modeTo("select");camera.setHand(false);updateLevel({stair:next})
+          snapStatus("Nearest position found. Check the warnings below.")
+        }} level={currentLevel} report={report} stair={report.stair} conflicts={report.stair?groundConflicts(report.stair,groundPlan):[]} update={patch=>{stop();modeTo("select");camera.setHand(false);updateLevel(patch)}}/>}
+        {level&&<LevelPanel key={level.id+"-"+index} {...{level,report,tool,underlay,toggle,wings}} update={updateLevel}
+          setTool={t=>{stop();modeTo("select");camera.setHand(false);setTool(t)}}
+          remove={()=>{if(window.confirm("Remove "+level.name+" and its drawing?")){push({...root,levels:root.levels.filter(l=>l!==level)});switchLevel("")}}}/>}
+        {(!level||spaces.length>0)&&<div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>}
         {links.filter(d=>d.invalid).map(d=><p key={d.key} role="alert">Check connection · {d.sides.map(s=>s.name).join(" – ")}</p>)}
         {fits.map((fit,i)=>fit?.layout.warnings?.map(w=><p role="alert" key={i+w} className="text-[#ab3218]">{fit.room.name} · {w}</p>))}
         {fits.map((fit,i)=>fit?.layout.islandWarning && <p key={i} role="alert" className="text-[#ab3218]">{fit.layout.islandWarning}</p>)}
