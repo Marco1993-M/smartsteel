@@ -29,31 +29,20 @@ export function RoofQuantities({plan}) {
   </div>
 }
 
-export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spec,update}) {
-  const [panel,setPanel]=useState("")
+export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spec,open=false}) {
+  const [panel,setPanel]=useState(open?"Live takeoff":"")
   const q=useMemo(()=>takeoff({walls,spaces,rooms,doors,exterior},spec),[walls,spaces,rooms,doors,exterior,spec])
-  const field=(key,label,min,max,options)=><Property label={label} value={spec[key]} min={min} max={max}
-    options={options} onChange={v=>{if(v!==spec[key]) update({...spec,[key]:v})}}/>
   const toggle=name=><button type="button" aria-expanded={panel===name} className="rounded-md px-2 py-1.5 font-semibold hover:bg-slate-100 aria-expanded:bg-orange-50 aria-expanded:text-orange-800"
     onClick={()=>setPanel(panel===name?"":name)}>{name} {panel===name?"−":"+"}</button>
   const invalid=exterior.invalid.length || exterior.unplaced.length
   return <section className="mt-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
     <div className="flex flex-wrap items-center gap-2">
-      {toggle("Building properties")}{toggle("Live takeoff")}
+      {toggle("Live takeoff")}
       <div className="ml-auto flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
         {q?<><span>Net <b>{quantity(q.net)}</b></span><span>Footprint <b>{quantity(q.gross)}</b></span>
           <span>Slab <b>{quantity(q.floor,"m³")}</b></span><span>Roof est. <b>{quantity(q.roof)}</b></span></>:"Close a wing to see quantities."}
       </div>
     </div>
-    {panel==="Building properties" && <div className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-100 py-3 md:grid-cols-4 xl:grid-cols-7">
-      {field("height","Wall height (mm)",1000,12000)}
-      {field("slab","Slab depth (mm)",1,1000)}
-      {field("door","Internal opening (mm)",500,12000)}
-      {field("roof","Roof type",null,null,["Gable","Flat"])}
-      {spec.roof==="Gable" && field("ridge","Ridge direction",null,null,["Longest side","Horizontal","Vertical"])}
-      {spec.roof==="Gable" && field("pitch","Pitch (°)",1,80)}
-      {field("overhang","Overhang (mm)",0,3000)}
-    </div>}
     {panel==="Live takeoff" && q && <div className="mt-2 space-y-3 border-t border-slate-100 py-3">
       <div className="grid gap-5 md:grid-cols-3">
         {[
@@ -70,6 +59,7 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
           {finishGroups(rooms,tags).map(([name,total])=><div key={name} className="flex justify-between gap-2"><span>{name}</span><b>{quantity(total)}</b></div>)}
         </div>
       </div>
+      {q.roofPlan.wings.some(w=>w.config.height!==spec.height) && <p className="text-orange-800">Wall quantities use the default {spec.height} mm height. Check raised wings separately.</p>}
       <p>Concept quantities for the whole plan. Finish all wings before measuring. Internal faces assume flat ceilings and deduct both sides of openings. Slab excludes footings. No waste allowance.</p>
       {!!q.roofPlan.wings.length && <section className="border-t border-slate-100 pt-2">
         <strong>Roof quantities · estimate</strong><RoofQuantities plan={q.roofPlan}/>
@@ -79,4 +69,18 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
     </div>}
     {q?.tooHigh && <p role="alert" className="text-orange-800">An opening exceeds wall height. Check the wall and opening dimensions before using these quantities.</p>}
   </section>
+}
+
+export function BuildingProperties({spec,update}) {
+  const field=(key,label,min,max,options)=><Property label={label} value={spec[key]} min={min} max={max}
+    options={options} onChange={v=>{if(v!==spec[key]) update({...spec,[key]:v})}}/>
+  return <div className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-100 py-3 md:grid-cols-4 xl:grid-cols-7">
+      {field("height","Wall height (mm)",1000,12000)}
+      {field("slab","Slab depth (mm)",1,1000)}
+      {field("door","Internal opening (mm)",500,12000)}
+      {field("roof","Roof type",null,null,["Gable","Flat"])}
+      {spec.roof==="Gable" && field("ridge","Ridge direction",null,null,["Longest side","Horizontal","Vertical"])}
+      {spec.roof==="Gable" && field("pitch","Pitch (°)",1,80)}
+      {field("overhang","Overhang (mm)",0,3000)}
+    </div>
 }

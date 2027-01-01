@@ -51,7 +51,7 @@ async function sheetFile(svg,name) {
   } finally {URL.revokeObjectURL(url)}
 }
 
-export default function SmartForm({value,save,recoveryKey,preview,failed,pending,busy,publish,children}) {
+export default function SmartForm({specMode,openForm,value,save,recoveryKey,preview,failed,pending,busy,publish,children}) {
   const [sample,setSample]=useState(()=>preview && window.location.hash==="#hoedspruit")
   const [first]=useState(()=>option("Option 01"))
   const designs=value?.designs || [first]
@@ -67,8 +67,8 @@ export default function SmartForm({value,save,recoveryKey,preview,failed,pending
   const proofRef=useRef(null)
   const [action,ask]=useState("")
   const [name,rename]=useState("")
-  function write(list,id,star=preferred) {
-    const next={schema:1,designs:list,current:id,preferred:star,version:uid()}
+  function write(list,id,star=preferred,products=value?.products??[]) {
+    const next={schema:1,products,designs:list,current:id,preferred:star,version:uid()}
     select(id)
     try {localStorage.setItem(recoveryKey,JSON.stringify(next));warn("")}
     catch {warn("Local recovery unavailable. Wait for saving to finish before leaving.")}
@@ -109,8 +109,14 @@ export default function SmartForm({value,save,recoveryKey,preview,failed,pending
     // Preserve the server version on a conflicting edit.
     const copies=draft.designs.map(d=>({...d,id:uid(),name:d.name+" (recovered)"}))
     const index=draft.designs.findIndex(d=>d.id===draft.current)
+    const products=[...(value?.products??[])]
+    for(const item of draft.products??[]) {
+      if(!products.some(p=>p.id===item.id||p.code===item.code)) products.push(item)
+      else if(!products.some(p=>JSON.stringify(p)===JSON.stringify(item)))
+        products.push({...item,id:uid(),code:item.code+"-REC-"+uid().slice(0,6)})
+    }
     setDraft(null)
-    write([...(value?.designs || []),...copies],copies[index]?.id,value?.preferred || copies.find(d=>!d.archived)?.id)
+    write([...(value?.designs || []),...copies],copies[index]?.id,value?.preferred || copies.find(d=>!d.archived)?.id,products)
   }
   async function send() {
     publishingToConcept(true)
@@ -129,7 +135,20 @@ export default function SmartForm({value,save,recoveryKey,preview,failed,pending
       if(window.confirm("Discard the local recovery copy?")) {localStorage.removeItem(recoveryKey);setDraft(null)}
     }}>Discard local copy</button>
   </div>
-  if(sample) return <><button className={button+" mb-4"} onClick={()=>setSample(false)}>Back to project designs</button>{children}</>
+  if(sample && !specMode) return <><button className={button+" mb-4"} onClick={()=>setSample(false)}>Back to project designs</button>{children}</>
+  if(specMode) return <section className="space-y-4 text-slate-800">
+    <header className="flex flex-wrap items-center gap-3">
+      <h2 className="mr-2 font-serif text-3xl">Smart Spec</h2>
+      {current && <select className={button} aria-label="Design option" value={current.id} onChange={e=>select(e.target.value)}>
+        {active.map(d=><option key={d.id} value={d.id}>{d.name}{d.id===preferred?" · Preferred":""}</option>)}
+      </select>}
+      <span role="status" className="ml-auto text-xs text-slate-500">{pending?"Saving…":failed?"Unsaved":value?(preview?"Local preview":"Saved"):""}</span>
+      {failed && <button className={button} disabled={pending} onClick={()=>write(designs,current?.id)}>Retry save</button>}
+      <button className={button} onClick={()=>{setSample(false);openForm()}}>Open Smart Form →</button>
+    </header>
+    {warning && <p role="alert">{warning}</p>}
+    {current?<FreeformPlan key={"spec-"+current.id} specMode catalog={value?.products} saveCatalog={products=>write(designs,current.id,preferred,products)} initial={current.plan} onSave={plan=>patch({plan})}/>:<p>Restore or create a design in Smart Form to start specifying.</p>}
+  </section>
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-800">
     <div className="flex flex-wrap items-center gap-2">
       {current && <>

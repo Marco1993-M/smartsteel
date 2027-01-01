@@ -26,7 +26,7 @@ import SmartForm from "./SmartForm"
 import SmartLayout from "./SmartLayout"
 
 const defaultHeaderPosition = 72
-const sections = ["Overview", "Brief", "Smart Form", "Design concept", "Estimate", "Documents", "Media"]
+const sections = ["Overview", "Brief", "Smart Form", "Smart Spec", "Design concept", "Estimate", "Documents", "Media"]
 const input =
   "mt-1.5 block w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-normal text-slate-950"
 const button =
@@ -736,6 +736,7 @@ export default function PequenoWorkspace({ storage, concept = false }) {
                                   ? "Review the project brief"
                                   : "Capture the client’s priorities",
                                 project.smartForm?.designs.find(d => d.id === project.smartForm.preferred)?.name || "Draw a floor plan",
+                                "Building defaults, finishes and quantities",
                                 images.length
                                   ? images.filter((img) => img.include).length + " selected images"
                                   : "Add plans and renders",
@@ -790,8 +791,8 @@ export default function PequenoWorkspace({ storage, concept = false }) {
           </p>
         )}
         {missing.length > 0 && !mediaError && <p role="status">Loading project images…</p>}
-        {tab === "Smart Form" && !project.archived && (
-          <SmartForm key={id} value={project.smartForm} recoveryKey={key + ":form:" + id}
+        {(tab === "Smart Form" || tab === "Smart Spec") && !project.archived && (
+          <SmartForm specMode={tab==="Smart Spec"} openForm={()=>setTab("Smart Form")} key={id} value={project.smartForm} recoveryKey={key + ":form:" + id}
             preview={!storage} failed={!!writeErrors[id]} pending={!!saving} busy={busy || !!missing.length}
             save={smartForm => store({...project,smartForm})}
             publish={async (design,file) => {

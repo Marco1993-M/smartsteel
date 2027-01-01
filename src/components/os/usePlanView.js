@@ -24,6 +24,7 @@ export function usePlanView(walls) {
   const [hand,setHand]=useState(false)
   useEffect(()=>{
     const el=svg.current
+    if(!el) return
     function wheel(e) {
       e.preventDefault()
       const p=new DOMPoint(e.clientX,e.clientY).matrixTransform(el.getScreenCTM().inverse())

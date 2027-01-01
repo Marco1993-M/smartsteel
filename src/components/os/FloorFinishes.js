@@ -2,7 +2,7 @@ import {tone} from "../../lib/drawingStandard.mjs"
 import {useId} from "react"
 import {conceptPaper} from "../../lib/pequenoConcept"
 
-const finishes={
+export const finishes={
   "Polished concrete":{}, Screed:{}, Carpet:{},
   Laminate:{width:190,length:1200,stagger:3},
   "Engineered timber":{width:220,length:2100,stagger:3},
@@ -13,7 +13,7 @@ const finishes={
 }
 const field="mt-1 block w-full rounded-lg border border-slate-200 bg-white p-2 text-sm"
 
-export function FloorControls({floor,update,connected}) {
+export function FloorControls({floor,update,connected,defaultFloor}) {
   const set=patch=>update({...floor,...patch})
   const tile=floor?.type.includes("tiles")
   const herring=floor?.type==="Herringbone"
@@ -23,7 +23,7 @@ export function FloorControls({floor,update,connected}) {
         const type=e.target.value
         update(type?{type,...finishes[type]}:undefined)
       }}>
-        <option value="">Unspecified</option>
+        <option value="">{defaultFloor?"Default · "+defaultFloor.type:"Unspecified"}</option>
         {Object.keys(finishes).map(type=><option key={type}>{type}</option>)}
       </select>
     </label>
