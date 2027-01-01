@@ -87,7 +87,7 @@ export function roofPlan(walls,spec={},rooms=[]) {
   }).map(({base,key,parent,whole,split},i)=>{
     const config={fall:2,parapet:450,roof:spec.roof??"Gable",pitch:spec.pitch??25,ridge:spec.ridge??"Longest side",
       eave:spec.overhang??300,end:spec.overhang??300,height:spec.height??2700,
-      covering:"Standing seam",reverse:false,...spec.roofs?.[key]}
+      finish:spec.finish,covering:spec.covering??"Standing seam",reverse:false,...spec.roofs?.[key]}
     for(const [field,min,max,fallback] of [["pitch",1,80,25],["height",1000,12000,2700],["parapet",100,2000,450],["fall",.5,10,2],["eave",0,3000,300],["end",0,3000,300]]) {
       if(!Number.isFinite(config[field])||config[field]<min||config[field]>max) {
         config[field]=fallback
@@ -128,9 +128,39 @@ export function roofPlan(walls,spec={},rooms=[]) {
   const totals={ridge:0,barge:0,gutter:0,coping:0,abutment:0,gable:0,shared:0}
   const junctions=[]
   const coverings={}
+  // A recessed connector tucks under both eaves. Keep its deck below
+  // the visible projection and terminate the coping at the wall faces.
+  for(const link of wings.filter(w=>w.config.roof==="Parapet")) {
+    const a=link.base
+    for(const [k,s,n,t] of [["x","w","y","h"],["y","h","x","w"]]) {
+      const ends=[false,true].map(far=>wings.find(w=>{
+        const b=w.base
+        return w.config.roof==="Gable" &&
+          b[n]<=a[n] && b[n]+b[t]>=a[n]+a[t] &&
+          (far?a[k]+a[s]===b[k]:a[k]===b[k]+b[s])
+      }))
+      if(!ends.every(Boolean)) continue
+      link.bridge=k
+      link.under=[]
+      link.ends=ends.map(w=>w.key)
+      totals.abutment+=2*a[t]/1000
+      totals.coping+=2*(a[s]-150)/1000
+      const faces=k==="x"?["right","left"]:["bottom","top"]
+      if(ends.some((w,i)=>w.config.height-(w.vertical===(k==="x")?w.sides[faces[i]]*Math.tan(w.config.pitch*Math.PI/180):0)<link.config.height+link.rise+link.config.parapet+53))
+        warnings.add("Check link "+link.number+" coping clearance below the gable eaves.")
+    }
+  }
   const grid=ys.slice(1).map((y,j)=>xs.slice(1).map((x,i)=>{
     const p={x:(x+xs[i])/2,y:(y+ys[j])/2}
-    return priority.find(w=>contains(w.base,p))||priority.find(w=>contains(w.rect,p))
+    const owner=priority.find(w=>contains(w.base,p))||priority.find(w=>contains(w.rect,p))
+    if(owner?.bridge) {
+      const above=priority.find(w=>owner.ends.includes(w.key)&&contains(w.rect,p))
+      if(above) {
+        owner.under.push({x:xs[i],y:ys[j],w:x-xs[i],h:y-ys[j]})
+        return above
+      }
+    }
+    return owner
   }))
   grid.forEach((row,j)=>row.forEach((wing,i)=>{
     if(!wing) return
@@ -146,6 +176,13 @@ export function roofPlan(walls,spec={},rooms=[]) {
       const {roof,reverse}=wing.config
       if(other) {
         if(side!=="right" && side!=="bottom") return
+        if(wing.ends?.includes(other.key)||other.ends?.includes(wing.key)) {
+          const upper=wing.bridge?other:wing
+          upper.outline.push(path)
+          if(upper.vertical===vertical) totals.gutter+=length
+          else totals.barge+=length*upper.factor
+          return
+        }
         const first=wing.base,second=other.base
         const seam=vertical?first.x+first.w===line && second.x===line:first.y+first.h===line && second.y===line
         const within=vertical?lo>=Math.max(first.y,second.y)&&hi<=Math.min(first.y+first.h,second.y+second.h):
@@ -172,7 +209,7 @@ export function roofPlan(walls,spec={},rooms=[]) {
       }
       wing.outline.push(path)
       const along=vertical===wing.vertical
-      if(roof==="Parapet") totals.coping+=length
+      if(roof==="Parapet") {if(!wing.bridge) totals.coping+=length}
       else if(roof==="Hip" || (roof==="Gable" && along)) totals.gutter+=length
       else if((roof==="Gable"||roof==="Mono-pitch")&&!along) totals.barge+=length*wing.factor
       else if(roof==="Mono-pitch" && side===(wing.vertical?(reverse?"right":"left"):(reverse?"top":"bottom"))) totals.gutter+=length

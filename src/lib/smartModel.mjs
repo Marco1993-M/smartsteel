@@ -55,7 +55,7 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
     block("body",pad,-thickness,0,"#d8d2c5")
     const parapet=config.roof==="Parapet"
     const level=(x,y)=>Math.min(...planes.map(f=>f(x,y)))
-    for(const cell of wing.cells) for(const plane of planes) {
+    for(const cell of wing.cells.concat(wing.under??[])) for(const plane of planes) {
       let shape=corners(cell)
       if(parapet) {
         shape=clip(shape,x=>x-base.x-35)
@@ -100,6 +100,11 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
       const line=base[n]+(far?base[alongX?"h":"w"]:0)
       const run={...pad,[n]:line-75,[alongX?"h":"w"]:150}
       if(parapet) {
+        if(wing.bridge===n) continue
+        if(wing.bridge===k) {
+          run[k]=base[k]+75
+          run[size]=base[size]-150
+        }
         const top=config.height+wing.rise+config.parapet
         const skin={...run}
         for(const [axis,size] of [["x","w"],["y","h"]]) {
@@ -108,7 +113,8 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
         }
         block("roof",skin,config.height-2,top,paper)
         block("roof",{...run,[n]:line-84,[alongX?"h":"w"]:168},top,top+18,"#858587")
-        block("roof",{...run,[n]:line-99,[alongX?"h":"w"]:198,[k]:pad[k]-24,[size]:pad[size]+48},top+18,top+53,edge)
+        const lip=wing.bridge?0:24
+        block("roof",{...run,[n]:line-99,[alongX?"h":"w"]:198,[k]:run[k]-lip,[size]:run[size]+2*lip},top+18,top+53,edge)
       } else if(config.roof!=="Flat" && config.roof!=="Hip") {
         for(const plane of planes) {
           let shape=corners(run)
