@@ -150,10 +150,40 @@ export function roofPlan(walls,spec={},rooms=[]) {
         warnings.add("Check link "+link.number+" coping clearance below the gable eaves.")
     }
   }
+  // The wall junction and the visible edge of the overhang are distinct.
+  // Only project over a parapet when the lowest soffit clears its cap.
+  for(const low of wings.filter(w=>w.config.roof==="Parapet"&&!w.bridge)) {
+    const a=low.base,top=low.config.height+low.rise+low.config.parapet+53
+    for(const high of wings.filter(w=>w.config.roof==="Gable")) {
+      const b=high.base
+      for(const [n,size,k,span] of [["x","w","y","h"],["y","h","x","w"]]) {
+        const far=a[n]+a[size]===b[n]
+        if(!far && b[n]+b[size]!==a[n])continue
+        const lo=Math.max(a[k],b[k]),hi=Math.min(a[k]+a[span],b[k]+b[span])
+        if(hi<=lo)continue
+        const along=high.vertical===(n==="x")
+        const side=n==="x"?(far?"left":"right"):(far?"top":"bottom")
+        const slope=Math.tan(high.config.pitch*Math.PI/180)
+        const reach=along?high.sides[side]:Math.max(0,b[k]-a[k],a[k]+a[span]-b[k]-b[span])
+        const drop=along?reach:Math.min(reach,Math.max(high.sides[k==="x"?"left":"top"],high.sides[k==="x"?"right":"bottom"]))
+        if(high.config.height-drop*slope<=top) {
+          warnings.add("Check roof "+high.number+" soffit against roof "+low.number+" coping before extending the overhang.")
+          continue
+        }
+        low.joins??=[]
+        low.joins.push({n,far,lo,hi})
+        low.ends??=[]
+        low.ends.push(high.key)
+        low.under??=[]
+        totals.abutment+=(hi-lo)/1000
+        if(along)warnings.add("Roof "+high.number+" falls toward roof "+low.number+". Review drainage at the shared edge.")
+      }
+    }
+  }
   const grid=ys.slice(1).map((y,j)=>xs.slice(1).map((x,i)=>{
     const p={x:(x+xs[i])/2,y:(y+ys[j])/2}
     const owner=priority.find(w=>contains(w.base,p))||priority.find(w=>contains(w.rect,p))
-    if(owner?.bridge) {
+    if(owner?.ends) {
       const above=priority.find(w=>owner.ends.includes(w.key)&&contains(w.rect,p))
       if(above) {
         owner.under.push({x:xs[i],y:ys[j],w:x-xs[i],h:y-ys[j]})
@@ -177,10 +207,13 @@ export function roofPlan(walls,spec={},rooms=[]) {
       if(other) {
         if(side!=="right" && side!=="bottom") return
         if(wing.ends?.includes(other.key)||other.ends?.includes(wing.key)) {
-          const upper=wing.bridge?other:wing
+          const upper=wing.config.roof==="Parapet"?other:wing
           upper.outline.push(path)
           if(upper.vertical===vertical) totals.gutter+=length
-          else totals.barge+=length*upper.factor
+          else {
+            totals.barge+=length*upper.factor
+            totals.gable+=exposedTriangle(upper,lo,hi)
+          }
           return
         }
         const first=wing.base,second=other.base

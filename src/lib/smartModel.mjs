@@ -100,21 +100,36 @@ export function smartModel({walls,roofs,doors,exterior,spec}) {
       const line=base[n]+(far?base[alongX?"h":"w"]:0)
       const run={...pad,[n]:line-75,[alongX?"h":"w"]:150}
       if(parapet) {
-        if(wing.bridge===n) continue
+
         if(wing.bridge===k) {
           run[k]=base[k]+75
           run[size]=base[size]-150
         }
         const top=config.height+wing.rise+config.parapet
-        const skin={...run}
-        for(const [axis,size] of [["x","w"],["y","h"]]) {
-          skin[axis]=Math.max(run[axis],parapetPad[axis])
-          skin[size]=Math.min(run[axis]+run[size],parapetPad[axis]+parapetPad[size])-skin[axis]
+        // Omit the shared upstand and stop its returns at the gable face.
+        const lo=run[k],hi=lo+run[size]
+        let spans=wing.bridge===n?[]:[[lo,hi]]
+        for(const join of wing.joins??[]) {
+          if(join.n===n) {
+            if(join.far!==far)continue
+            spans=spans.flatMap(([a,b])=>[[a,Math.min(b,join.lo-75)],[Math.max(a,join.hi+75),b]])
+          } else if(line>=join.lo && line<=join.hi) {
+            spans=spans.map(([a,b])=>join.far?[a,Math.min(b,hi-150)]:[Math.max(a,lo+150),b])
+          }
         }
-        block("roof",skin,config.height-2,top,paper)
-        block("roof",{...run,[n]:line-84,[alongX?"h":"w"]:168},top,top+18,"#858587")
-        const lip=wing.bridge?0:24
-        block("roof",{...run,[n]:line-99,[alongX?"h":"w"]:198,[k]:run[k]-lip,[size]:run[size]+2*lip},top+18,top+53,edge)
+        for(const [a,b] of spans) {
+          if(b<=a)continue
+          const cap={...run,[k]:a,[size]:b-a}
+          const skin={...cap}
+          for(const [axis,length] of [["x","w"],["y","h"]]) {
+            skin[axis]=Math.max(cap[axis],parapetPad[axis])
+            skin[length]=Math.min(cap[axis]+cap[length],parapetPad[axis]+parapetPad[length])-skin[axis]
+          }
+          if(skin.w>0&&skin.h>0)block("roof",skin,config.height-2,top,paper)
+          block("roof",{...cap,[n]:line-84,[alongX?"h":"w"]:168},top,top+18,"#858587")
+          const start=a===lo&&!wing.bridge?24:0,end=b===hi&&!wing.bridge?24:0
+          block("roof",{...cap,[n]:line-99,[alongX?"h":"w"]:198,[k]:a-start,[size]:b-a+start+end},top+18,top+53,edge)
+        }
       } else if(config.roof!=="Flat" && config.roof!=="Hip") {
         for(const plane of planes) {
           let shape=corners(run)
