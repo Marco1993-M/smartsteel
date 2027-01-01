@@ -116,24 +116,29 @@ export function railRuns(edges,stair) {
 // Check the plan projection, including the bottom approach. Furniture
 // beneath a high flight may be intentional and needs a separate review.
 export function groundConflicts(stair,plan) {
+  return [...new Set(groundOverlaps(stair,plan).map(hit=>hit.name))]
+}
+
+export function groundOverlaps(stair,plan) {
   const footprint=[...stair.rectangles,stair.approach]
-  const hit=({x,y,w,h})=>footprint.some(r=>overlaps(r,{x:x*1000,y:y*1000,w:w*1000,h:h*1000}))
   const conflicts=[]
+  function check(name,{x,y,w,h}) {
+    const box={x:x*1000,y:y*1000,w:w*1000,h:h*1000}
+    if(footprint.some(r=>overlaps(r,box)))conflicts.push({name,box})
+  }
   for(const fit of plan.fits) {
     const p=fit?.layout.placement
     if(!p)continue
-    if(p.chairs&&p.chairs.w&&hit(p.chairs))conflicts.push("dining furniture")
-    if(p.island?.box&&hit(p.island.box))conflicts.push("kitchen island")
-    if(p.runs?.some(r=>hit(r.box)))conflicts.push("kitchen cabinets")
+    if(p.chairs?.w)check("dining furniture",p.chairs)
+    if(p.island?.box)check("kitchen island",p.island.box)
+    for(const run of p.runs||[])check("kitchen cabinets",run.box)
   }
   for(const d of plan.exterior.doors) {
-    const along=d.vertical?"y":"x",across=d.vertical?"x":"y"
     const box={x:d.x,y:d.y,w:d.vertical?.15:d.len,h:d.vertical?d.len:.15}
-    box[along]-=d.len/2
-    box[across]-=.075
-    if(d.kind!=="Zone"&&hit(box))conflicts.push("doorway")
+    box[d.vertical?"y":"x"]-=d.len/2
+    if(d.kind!=="Zone")check("doorway",box)
   }
-  return [...new Set(conflicts)]
+  return conflicts
 }
 
 // Build a placement map once per drag. Bounds come from the complete
