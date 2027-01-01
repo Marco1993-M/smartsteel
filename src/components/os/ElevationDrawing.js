@@ -59,13 +59,31 @@ function projectFaces(data,axis,sign,x,y,wings) {
       const key=JSON.stringify([depth,color,slope,finish,roofKey])
       if(!groups.has(key)) groups.set(key,{color,depth,d:"",shadow:"",slope,finish,wing})
       const group=groups.get(key)
-      group.d+="M"+poly.join("L")+"Z"
+      // A side-on ridge is one strip, even where roof cells meet.
+      if(side && color==="#d5d2ca") {
+        const u=poly.map(p=>p[0]),v=poly.map(p=>p[1])
+        group.strips??=[]
+        group.strips.push({left:Math.min(...u),right:Math.max(...u),top:Math.min(...v),bottom:Math.max(...v)})
+      } else group.d+="M"+poly.join("L")+"Z"
       if(color==="#f4f1e9") {
         // Sweep the full roof edge down so the shadow starts at the soffit.
         const drop=Math.abs(y(170)-y(0))
         group.shadow+="M"+hull([...poly,...poly.map(([u,v])=>[u,v+drop])]).join("L")+"Z"
       }
     }
+  }
+  for(const group of groups.values()) {
+    if(!group.strips) continue
+    const runs=[]
+    for(const strip of group.strips.sort((a,b)=>a.left-b.left)) {
+      const last=runs.at(-1)
+      if(last && strip.left<=last.right+1e-6) {
+        last.right=Math.max(last.right,strip.right)
+        last.top=Math.min(last.top,strip.top)
+        last.bottom=Math.max(last.bottom,strip.bottom)
+      } else runs.push(strip)
+    }
+    group.d=runs.map(({left,right,top,bottom})=>`M${left} ${top}H${right}V${bottom}H${left}Z`).join("")
   }
   return [...groups.values()].sort((a,b)=>a.depth-b.depth)
 }
@@ -120,8 +138,8 @@ export default function ElevationDrawing({data,axis,sign,x,y,scale,left,right,ze
     })}
     {groups.map(({color,d,slope,finish,depth,wing,shadow},i)=>{
       const distance=Math.max(0,Math.min(1,(near-depth)/Math.max(1000,Math.min(7000,near-far))))
-      const pen=1-.38*distance
-      const grey=Math.round(36+86*distance)
+      const pen=1-.48*distance
+      const grey=Math.round(36+119*distance)
       const line=`rgb(${grey},${grey},${grey})`
       // Stroke beneath the combined face so abutting wall cells read as one.
       if(color==="#fffdf7") return <g key={i} data-finish={finish}>
