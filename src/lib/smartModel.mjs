@@ -27,7 +27,21 @@ export function roofPlanes({base,config,vertical}) {
   return [pair[Number(vertical===reverse)]]
 }
 
-export function smartModel({walls,roofs,doors,exterior,spec,interior}) {
+export function smartModel({walls,roofs,doors,exterior,spec,interior,slab,thickness:buildUp,covers=[]}) {
+  // Keep wall openings local to each floor. Only the completed solids use absolute levels.
+  if(roofs.stack){
+    const result={body:[],roof:[]}
+    for(const storey of roofs.stack){
+      const local=smartModel({...storey,interior:storey.ffl?null:interior})
+      for(const [layer,triangles] of Object.entries(local)){
+        const target=result[layer]??=[]
+        const offset=target.length
+        for(const t of triangles)target.push({...t,solidId:offset+t.solidId,
+          points:t.points.map(([x,z,y])=>[x,z+storey.ffl,y])})
+      }
+    }
+    return result
+  }
   const layers={body:[],roof:[]}
   const wingData=roofs.wings.map(w=>({...w,planes:roofPlanes(w)}))
   const thickness=spec?.slab??100,defaultHeight=spec?.height??2700
@@ -48,11 +62,13 @@ export function smartModel({walls,roofs,doors,exterior,spec,interior}) {
     })
   }
   const block=(layer,r,lo,hi,color)=>prism(layer,corners(r),lo,hi,color)
+  for(const r of slab??[])block("body",r,-buildUp,0,"#d8d2c5")
   for(const wing of wingData) {
     finish=wing.config.finish
     const {base,config,planes,vertical}=wing
     const pad={x:base.x-75,y:base.y-75,w:base.w+150,h:base.h+150}
-    block("body",pad,-thickness,0,"#d8d2c5")
+    if(!slab)block("body",pad,-thickness,0,"#d8d2c5")
+    if(wing.covered)continue
     const parapet=config.roof==="Parapet"
     const level=(x,y)=>Math.min(...planes.map(f=>f(x,y)))
     for(const cell of wing.cells.concat(wing.under??[])) for(const plane of planes) {
@@ -98,7 +114,13 @@ export function smartModel({walls,roofs,doors,exterior,spec,interior}) {
     for(const alongX of [true,false]) for(const far of [false,true]) {
       const n=alongX?"y":"x",k=alongX?"x":"y",size=alongX?"w":"h"
       const line=base[n]+(far?base[alongX?"h":"w"]:0)
-      const run={...pad,[n]:line-75,[alongX?"h":"w"]:150}
+      // Stop gable infill and parapets at upper floor walls.
+      let intervals=[[pad[k],pad[k]+pad[size]]]
+      for(const c of covers)if(line>=c[n]&&line<=c[n]+c[alongX?"h":"w"]){
+        intervals=intervals.flatMap(([a,b])=>[[a,Math.min(c[k],b)],[Math.max(a,c[k]+c[size]),b]].filter(([l,r])=>r>l))
+      }
+      for(const [loEdge,hiEdge] of intervals){
+      const run={...pad,[k]:loEdge,[size]:hiEdge-loEdge,[n]:line-75,[alongX?"h":"w"]:150}
       if(parapet) {
 
         if(wing.bridge===k) {
@@ -148,6 +170,7 @@ export function smartModel({walls,roofs,doors,exterior,spec,interior}) {
         }
       }
     }
+    }
   }
   const holes=[...doors,...exterior.openings]
   for(const wall of walls) {
@@ -159,13 +182,14 @@ export function smartModel({walls,roofs,doors,exterior,spec,interior}) {
     const openings=holes.filter(d=>d.vertical===vertical && Math.abs(d[n]*1000-line)<1)
       .map(d=>({d,a:Math.round((d[k]-d.len/2)*1000),b:Math.round((d[k]+d.len/2)*1000)}))
       .filter(o=>o.b>start && o.a<end)
-    const breaks=[start,end,...openings.flatMap(o=>[o.a,o.b]),...wingData.flatMap(w=>[w.base[k],w.base[k]+w.base[size]])]
+    const breaks=[start,end,...covers.flatMap(c=>[c[k],c[k]+c[size]]),...openings.flatMap(o=>[o.a,o.b]),...wingData.flatMap(w=>[w.base[k],w.base[k]+w.base[size]])]
     const cuts=[...new Set(breaks.filter(v=>v>=start&&v<=end))].sort((a,b)=>a-b)
     for(let i=1;i<cuts.length;i++) {
       const a=cuts[i-1],b=cuts[i],mid=(a+b)/2
       const adjacent=wingData.filter(w=>contains(w.base,{[n]:line,[k]:Math.min(end-75,Math.max(start+75,mid))}))
       finish=wall.type==="external"?adjacent.reduce((best,w)=>!best||w.config.height>best.config.height?w:best,null)?.config.finish:undefined
-      const height=adjacent.length?Math.max(...adjacent.map(w=>w.config.height)):defaultHeight
+      const above=covers.find(c=>contains(c,{[n]:line,[k]:mid}))
+      const height=above?above.z:adjacent.length?Math.max(...adjacent.map(w=>w.config.height)):defaultHeight
       const hole=openings.find(o=>mid>=o.a&&mid<=o.b)
       const fill=(bottom,top)=>{if(top>bottom) block("body",strip(a,b),bottom,top,paper)}
       if(!hole) {fill(0,height);continue}
