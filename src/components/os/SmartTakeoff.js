@@ -71,10 +71,10 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
   </section>
 }
 
-export function BuildingProperties({spec,update}) {
+export function BuildingProperties({spec,update,compact=false}) {
   const field=(key,label,min,max,options)=><Property label={label} value={spec[key]} min={min} max={max}
     options={options} onChange={v=>{if(v!==spec[key]) update({...spec,[key]:v})}}/>
-  return <div className="mt-2 grid grid-cols-2 gap-3 border-t border-slate-100 py-3 md:grid-cols-4 xl:grid-cols-7">
+  return <div className={compact?"grid grid-cols-2 gap-2":"mt-2 grid grid-cols-2 gap-3 border-t border-slate-100 py-3 md:grid-cols-4 xl:grid-cols-7"}>
       {field("height","Wall height (mm)",1000,12000)}
       {field("slab","Slab depth (mm)",1,1000)}
       {field("door","Internal opening (mm)",500,12000)}

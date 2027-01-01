@@ -5,11 +5,11 @@ import {contains,enclosed,solid} from "../../lib/freeform.mjs"
 import {validateDeck} from "../../lib/formLevels.mjs"
 
 const action="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-semibold hover:bg-slate-50 aria-pressed:bg-orange-50 aria-pressed:text-orange-800"
-export function LevelPanel({level,report,update,tool,underlay,toggle,remove,wings}) {
+export function LevelPanel({expanded=true,level,report,update,tool,underlay,toggle,remove,wings}) {
   const {deck,voids}=level
   const issue=validateDeck(level,wings)
   const field=(label,key,min,max)=> <Property {...{label,min,max}} value={level[key]} onChange={v=>update({[key]:Math.round(v)})}/>
-  return <details open className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+  return <details open={expanded} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
     <summary className="cursor-pointer font-semibold text-slate-900">Level properties</summary>
     <div className="mt-2 grid gap-2">
       {report&&<div className="rounded-lg bg-white p-2">

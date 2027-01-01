@@ -29,11 +29,16 @@ function preview(plan,o) {
   return placeOpening(plan.walls,o,others)
 }
 
-export function OpeningLayer({plan,edit,draft,dragging,locked}) {
+export function OpeningLayer({plan,edit,draft,dragging,locked,onSelect}) {
   const {walls,openings}=plan
   const active=useRef(null)
   const pending=edit && !dragging.change && preview(plan,draft)
   function handle(d) {
+    if(!dragging.enabled&&onSelect&&d.opening)return {className:"cursor-pointer",onPointerDown(e){
+      if(e.shiftKey||e.button!==0)return
+      e.stopPropagation()
+      onSelect(d.opening)
+    }}
     if(!dragging.enabled || (!d.opening && locked.includes(d.swing.id))) return {pointerEvents:"none"}
     const finish=e=>{
       const a=active.current
@@ -42,7 +47,8 @@ export function OpeningLayer({plan,edit,draft,dragging,locked}) {
       dragging.preview(null)
       if(e.type!=="pointerup") return
       if(a.change) dragging.commit(a.change)
-      if(d.opening) edit?.(a.change?.opening || d.opening)
+      if(d.opening&&!a.change&&onSelect)onSelect(d.opening)
+      else if(d.opening) edit?.(a.change?.opening || d.opening)
     }
     return {
       className:d.vertical?"touch-none cursor-ns-resize":"touch-none cursor-ew-resize",

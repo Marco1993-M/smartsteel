@@ -4,7 +4,7 @@ const btn="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-semibold
 const label="text-xs font-semibold text-slate-900"
 const xy=p=>p.x+","+p.y
 const lengths=runs=>(runs.reduce((n,r)=>n+r.hi-r.lo,0)/1000).toFixed(2)
-export function StairPanel({level,report,update,stair,conflicts,snapStairs,toggleSnap,findFit,snapMessage}) {
+export function StairPanel({guardsOpen=false,level,report,update,stair,conflicts,snapStairs,toggleSnap,findFit,snapMessage}) {
   const s=level.stair
   const patch=changes=>update({stair:{...s,...changes,landing:Math.max(changes.width??s.width,changes.landing??s.landing)}})
   const number=(key,label,min,max)=><Property {...{label,min,max}} value={s[key]} onChange={v=>patch({[key]:Math.round(v)})}/>
@@ -38,7 +38,7 @@ export function StairPanel({level,report,update,stair,conflicts,snapStairs,toggl
       {stair.warnings.map(w=><p key={w} role="alert" className="text-orange-800">{w}</p>)}
       <button className="justify-self-start text-red-700" onClick={()=>update({stair:null})}>Remove staircase</button>
     </>}
-    <details className="border-t border-slate-200 pt-2">
+    <details open={guardsOpen} className="border-t border-slate-200 pt-2">
       <summary className={label+" cursor-pointer"}>Balustrades · {lengths(active)} m</summary>
       <Property label="Guard height (mm)" value={level.guardHeight??1000} min={500} max={2000} onChange={guardHeight=>update({guardHeight})}/>
       <Property label="Infill" value={level.guardType??"Vertical bars"} options={["Vertical bars","Glass","Solid"]} onChange={guardType=>update({guardType})}/>
