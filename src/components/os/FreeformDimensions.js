@@ -36,9 +36,9 @@ function Chain({marks,base,sign,scale,overall,presentation}) {
   </g>
 }
 
-export default function FreeformDimensions({walls,scale,presentation}) {
+export default function FreeformDimensions({walls,scale,presentation,deck=false}) {
   return <g data-dimensions="mm" pointerEvents="none" stroke="#344956" fill="#24313a">
-    {["x","y"].flatMap(k=>[-1,1].map(sign=>{
+    {["x","y"].flatMap(k=>(deck?[-1]:[-1,1]).map(sign=>{
       const points=elevation(walls,k,sign)
       if(points.length<2) return null
       const base=sign*Math.max(...points.map(p=>sign*p[1]))
@@ -47,7 +47,7 @@ export default function FreeformDimensions({walls,scale,presentation}) {
       const first=marks[0],last=marks.at(-1)
       return <g key={k+sign} transform={vertical?"rotate(-90)":undefined}>
         <Chain presentation={presentation} marks={marks} base={base} sign={sign} scale={scale}/>
-        <Chain presentation={presentation} marks={[[first[0]-75,base],[last[0]+75,base]]} base={base} sign={sign} scale={scale} overall/>
+        {!deck&&<Chain presentation={presentation} marks={[[first[0]-75,base],[last[0]+75,base]]} base={base} sign={sign} scale={scale} overall/>}
       </g>
     }))}
   </g>

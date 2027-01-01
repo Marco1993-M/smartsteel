@@ -59,5 +59,5 @@ export function usePlanView(walls) {
   function end(e) {
     if(pan.current?.id===e.pointerId) pan.current=null
   }
-  return {svg,view,expanded,expand,hand,setHand,fit,begin,move,end,zoom:f=>setView(v=>magnify(v,f))}
+  return {svg,view,expanded,expand,hand,setHand,fit,fitTo:next=>setView(fittedView(next)),begin,move,end,zoom:f=>setView(v=>magnify(v,f))}
 }

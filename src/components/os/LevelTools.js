@@ -1,10 +1,11 @@
+import {useId} from "react"
 import {Property} from "./SmartTakeoff"
 import {library} from "../../lib/smartLayout.mjs"
 import {contains,enclosed,solid} from "../../lib/freeform.mjs"
 import {validateDeck} from "../../lib/formLevels.mjs"
 
 const action="rounded-md border border-slate-200 bg-white px-2 py-1.5 font-semibold hover:bg-slate-50 aria-pressed:bg-orange-50 aria-pressed:text-orange-800"
-export function LevelPanel({level,report,update,tool,setTool,underlay,toggle,remove,wings}) {
+export function LevelPanel({level,report,update,tool,underlay,toggle,remove,wings}) {
   const {deck,voids}=level
   const issue=validateDeck(level,wings)
   const field=(label,key,min,max)=> <Property {...{label,min,max}} value={level[key]} onChange={v=>update({[key]:Math.round(v)})}/>
@@ -26,7 +27,6 @@ export function LevelPanel({level,report,update,tool,setTool,underlay,toggle,rem
       <p>Underside +{level.ffl-level.thickness} mm</p>
       <label><input type="checkbox" checked={underlay} onChange={e=>toggle(e.target.checked)}/> Ground floor underlay</label>
       {level.type==="mezzanine" && <>
-        <div className="flex gap-1">{["Floor","Void"].map(t=><button key={t} disabled={t==="Void"&&!deck} className={action} aria-pressed={tool===t} onClick={()=>setTool(tool===t?"":t)}>{t==="Floor"&&deck?"Redraw":"Draw"} {t.toLowerCase()}</button>)}</div>
         {tool&&<p>Drag between opposite corners. Snaps to wall centres and the 100 mm grid. Esc cancels.</p>}
         {issue&&<p role="alert" className="text-orange-800">{issue}</p>}
         {deck&&<>
@@ -72,3 +72,30 @@ export function Underlay({ground,level,report,underlay,scale,preview}) {
 }
 function box({x,y,w,h}) {return {x,y,width:w,height:h}}
 
+
+export function LevelProof({ground,level,report,scale,floors}) {
+  const hatch=useId()
+  if(!report||level.type!=="mezzanine")return null
+  const deck=level.deck
+  const surface=report.cells.filter(c=>c.solid).map(({x,y,w,h})=>`M${x} ${y}h${w}v${h}h${-w}Z`).join("")
+  const labels=enclosed(ground.walls).filter(s=>report.cells.some(c=>!c.solid&&contains(c,s.anchor))&&!contains(deck,s.anchor))
+  return <g pointerEvents="none">
+    <defs><pattern id={hatch} width="1200" height="400" patternUnits="userSpaceOnUse">
+      <path d="M0 0H1200M0 200H1200M300 0V200M900 200V400" stroke="#c6c4bd" strokeWidth="10"/>
+    </pattern></defs>
+    <g opacity=".21">{ground.walls.map((w,i)=><rect key={i} {...box(solid(w))} fill="#514f49"/>)}</g>
+    <path d={surface} fill="#f6f4eb"/>
+    {floors&&<path d={surface} fill={`url(#${hatch})`}/>}
+    <rect {...box(deck)} stroke="#353430" strokeWidth="56" fill="none"/>
+    {report.edges.map(({x1,y1,x2,y2},i)=><line key={i} {...{x1,y1,x2,y2}} stroke="#353430" strokeWidth="24"/>)}
+    {level.voids.map(({x,y,w,h},i)=><path key={i} d={`M${x} ${y}l${w} ${h}m0 ${-h}l${-w} ${h}`} stroke="#999790" strokeWidth="12" strokeDasharray="90 50"/>)}
+    {labels.map(({anchor,w},i)=>{
+      const side=report.stair?.rectangles.some(r=>contains(r,anchor))
+      return <text key={i} x={anchor.x-(side?w*.27:0)} y={anchor.y} fontSize={Math.min(scale*145,w/(side?26:14))} textAnchor="middle" letterSpacing=".1em" fill="#77756e">OPEN TO BELOW</text>
+    })}
+    {!level.walls.length&&<g transform={`translate(${deck.x+deck.w/2} ${deck.y+deck.h*.38})`} fontSize={Math.min(185*scale,deck.w/(level.name.length+3),deck.h/6)} textAnchor="middle" stroke="#f6f4eb" strokeWidth="55" paintOrder="stroke">
+      <text fill="#cf4020" fontWeight="600" letterSpacing=".08em">{level.name.toUpperCase()}</text>
+      <text y="1.45em" fill="#514f49" fontSize=".85em">{report.area.toFixed(2)} m²</text>
+    </g>}
+  </g>
+}

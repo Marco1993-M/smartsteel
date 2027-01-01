@@ -52,10 +52,10 @@ export function StairPanel({level,report,update,stair,conflicts,snapStairs,toggl
   </div>
 }
 
-export function StairDrawing({stair,level,report,lower=false,enabled=false,scale}) {
+export function StairDrawing({stair,level,report,lower=false,presentation=false,enabled=false,scale}) {
   const end=stair?.path.at(-1),prev=stair?.path.at(-2)
   const angle=end?Math.atan2(end.y-prev.y,end.x-prev.x)*180/Math.PI:0
-  const ink=stair?.valid?"#253440":"#b34221"
+  const ink=presentation?"#343433":stair?.valid?"#253440":"#b34221"
   return <g pointerEvents="none" strokeLinejoin="round">
     {stair&&<g data-stair="" pointerEvents={enabled?"all":"none"} className={enabled?"cursor-grab":""}>
       {stair.rectangles.map(({x,y,w,h},i)=><rect key={i} x={x} y={y} width={w} height={h} fill="#fffefa" fillOpacity=".93" stroke={ink} strokeWidth="24"/>)}
@@ -66,10 +66,11 @@ export function StairDrawing({stair,level,report,lower=false,enabled=false,scale
     </g>}
     {!lower&&report?.rails.map(({vertical,line,lo,hi,id},i)=>{
       const off=level.noRail?.includes(id)
+      if(presentation&&off)return null
       return <g key={id} transform={vertical?`translate(${line} 0) rotate(90)`:`translate(0 ${line})`}>
         <path d={`M${lo} 0H${hi}`} stroke={off?"#cc451e":"#233741"} strokeWidth={off?32:85} strokeDasharray={off?"120 60":undefined}/>
         {!off&&level.guardType!=="Solid"&&<path d={`M${lo} 0H${hi}`} stroke="white" strokeWidth="38" strokeDasharray={level.guardType==="Glass"?undefined:"95 25"}/>}
-        {hi-lo>450&&<text x={(lo+hi)/2} y={-75} textAnchor="middle" fontSize={Math.min(185*scale,180)} fill="#af371c" stroke="white" strokeWidth="45" paintOrder="stroke">B{i+1}</text>}
+        {!presentation&&hi-lo>450&&<text x={(lo+hi)/2} y={-75} textAnchor="middle" fontSize={Math.min(185*scale,180)} fill="#af371c" stroke="white" strokeWidth="45" paintOrder="stroke">B{i+1}</text>}
       </g>
     })}
   </g>

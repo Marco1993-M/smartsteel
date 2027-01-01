@@ -1,10 +1,10 @@
 import {mezzanineModel} from "../../lib/mezzanineModel.mjs"
 import {StairDrawing,StairPanel} from "./StairTools"
 import {stairLayout,stairFloor,groundConflicts,stairSnap} from "../../lib/formStairs.mjs"
-import {LevelPanel,Underlay} from "./LevelTools"
+import {LevelPanel,Underlay,LevelProof} from "./LevelTools"
 import {newLevel,withLevel,rectangle,envelope,validateDeck,deckReport} from "../../lib/formLevels.mjs"
 import WingActions from "./WingActions"
-import {swapRooms} from "../../lib/formMoves.mjs"
+import {perimeter,swapRooms} from "../../lib/formMoves.mjs"
 import {standardWall} from "../../lib/smartSpec.mjs"
 import SmartSpec from "./SmartSpec"
 import dynamic from "next/dynamic"
@@ -151,7 +151,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const [roof,setRoof]=useState(!print && !!initial?.previewRoof)
   const [roofKey,selectRoof]=useState("")
   const [presentation,present]=useState(print)
-  const scale=presentation?fittedView(walls).scale:view.scale
+  const scale=presentation?fittedView(guides).scale:view.scale
   const paperMM=24000*scale/planWidthMM
   const [floors,toggleFloors]=useState(initial?.display?.floors??true)
   const [furniture,toggleFurniture]=useState(initial?.display?.furniture??true)
@@ -298,7 +298,8 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     setHistory(entries);setIndex(entries.length-1);tell("")
   }
   function switchLevel(id) {
-    stop();modeTo("select");setModel(0);setRoof(false);present(false);camera.setHand(false);activate(id)
+    stop();modeTo("select");setModel(0);setRoof(false);camera.setHand(false);activate(id)
+    if(presentation)camera.fitTo(id?[...root.walls,...(root.levels.find(l=>l.id===id)?.walls??[])]:root.walls)
   }
   function addLevel(type) {
     const levels=root.levels??[]
@@ -307,7 +308,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     const item=newLevel(type,ffl,crypto.randomUUID())
     if(type==="storey"&&levels.some(l=>l.type==="storey"))item.name="Upper floor "+(levels.filter(l=>l.type==="storey").length+1)
     if(levels.some(l=>l.name===item.name))item.name+=" "+(levels.length+1)
-    push(withLevel(root,item));switchLevel(item.id);camera.fit()
+    present(false);push(withLevel(root,item));switchLevel(item.id);camera.fit()
     if(type==="mezzanine")setTool("Floor")
   }
   function updateLevel(patch) {
@@ -526,7 +527,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
       commit(saved.walls,next)
     }}/>
   const drawing=<svg ref={camera.svg} style={{...(presentation?penSet(paperMM):{}),height:expanded?"calc(100dvh - 130px)":undefined,backgroundColor:presentation||roof?conceptPaper:undefined}} tabIndex={0} role="application" aria-label={print?"Plan proof":roof?"Roof plan drawing":"Smart Form drawing"} viewBox={`${view.x} ${view.y} ${24000*view.scale} ${16000*view.scale}`}
-          className={`${presentation?"pequeno-proof":""} block w-full min-w-[610px] touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand||presentation?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
+          className={`${presentation?"pequeno-proof":""} block w-full ${presentation?"":"min-w-[610px]"} touch-none select-none outline-offset-[-2px] focus:outline-slate-200 ${hand||presentation?"cursor-grab active:cursor-grabbing":mode==="select"?"cursor-pointer":"cursor-crosshair"}`}
           onPointerDown={roof?e=>camera.begin(e,e.target===e.currentTarget):presentation?e=>camera.begin(e,true):down} onPointerMove={roof||presentation?camera.move:move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} onKeyDown={roof||presentation?undefined:key}>
           {model?null:roof?<><style>{planStyle}</style>
             <g className="pequeno-proof" style={penSet(paperMM)}><FreeformDimensions walls={walls} scale={scale} presentation/></g>
@@ -535,8 +536,9 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
           {presentation && <><style>{planStyle}</style>{!print && <rect x={view.x} y={view.y} width={24000*view.scale} height={16000*view.scale} fill={conceptPaper}/>}</>}
           {!presentation && <><defs><pattern id="metreDots" width="1000" height="1000" patternUnits="userSpaceOnUse"><circle cx="500" cy="500" r={21*scale} fill="#c3cdd6"/></pattern></defs>
           <rect x={view.x-24000*scale} y={view.y-16000*scale} width={72000*scale} height={48000*scale} fill="url(#metreDots)"/></>}
-          {level&&<Underlay ground={root} level={currentLevel} {...{underlay,scale,report,preview}}/>}
-          {dimensions && <FreeformDimensions walls={walls} scale={scale} presentation={presentation}/>}
+          {level&&presentation&&<LevelProof ground={root} level={currentLevel} {...{report,scale,floors}}/>}
+          {level&&!presentation&&<Underlay ground={root} level={currentLevel} {...{underlay,scale,report,preview}}/>}
+          {dimensions && <FreeformDimensions deck={presentation&&!!level?.deck} walls={presentation&&level?.deck?perimeter(level.deck):walls} scale={scale} presentation={presentation}/>}
           {!presentation && spaces.map((s,i)=><g key={i}>{s.cells.map((r,j)=><rect key={j} x={r.x} y={r.y} width={r.w} height={r.h} fill={room===i?"#ffede5":"#e5edf1"} opacity={level?.type==="mezzanine"?.4:1}/>)}</g>)}
           {!presentation && walls.map((w,i)=><Wall key={i} wall={w} active={!presentation && selected===i} scale={scale}/>)}
           <FloorLayer {...{spaces,rooms,presentation,doors}} tags={floors?effectiveTags:[]} pen={paperMM*pens.hatch}/>
@@ -569,10 +571,10 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
             fit?.layout.manual && fit.layout.placement.pieces.map(({box},j)=>
               <rect key={i+"-"+j} data-piece={j} x={box.x*1000} y={box.y*1000} width={box.w*1000} height={box.h*1000}
                 fill="transparent" stroke={i===room && j===piece?orange:"none"} strokeWidth={32*scale} className="cursor-grab"/>))}
-          {level&&report&&<StairDrawing level={currentLevel} stair={report.stair} report={report} scale={scale} enabled={!editing&&!hand&&mode==="select"&&!tool}/>}
-          {!level&&!presentation&&root.levels?.filter(l=>l.stair).map(l=>{
+          {level&&report&&<StairDrawing level={currentLevel} stair={report.stair} report={report} scale={scale} presentation={presentation} enabled={!presentation&&!editing&&!hand&&mode==="select"&&!tool}/>}
+          {!level&&root.levels?.filter(l=>l.stair).map(l=>{
             const floor=stairFloor(l,l.type==="storey"?envelope(l):[])
-            return floor.deck&&<StairDrawing key={l.id} level={l} stair={stairLayout(floor,l.type==="mezzanine"?roofs.wings:[])} lower scale={scale}/>
+            return floor.deck&&<StairDrawing key={l.id} level={l} stair={stairLayout(floor,l.type==="mezzanine"?roofs.wings:[])} lower presentation={presentation} scale={scale}/>
           })}
           {level&&tool&&<rect x={view.x} y={view.y} width={24000*scale} height={16000*scale} fill="transparent" className="cursor-crosshair"/>}
           {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
@@ -595,15 +597,19 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
         </svg>
   if(print) return drawing
   return <div className={expanded?"fixed inset-0 z-[999] overflow-auto bg-white px-5 pb-4":""}>
-    <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1.5 shadow-sm">
+    <div className="sticky top-0 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+      <div className="flex flex-wrap items-center gap-2">
       <select aria-label="Drawing level" className="max-w-56 rounded-lg border border-slate-200 bg-white px-2 py-2 text-xs font-semibold" value={level?.id??""}
-        onChange={e=>["mezzanine","storey"].includes(e.target.value)?addLevel(e.target.value):switchLevel(e.target.value)}>
+        onChange={e=>switchLevel(e.target.value)}>
         <option value="">Ground floor · ±0</option>
         {root.levels?.map(l=><option key={l.id} value={l.id}>{l.name} · +{l.ffl}</option>)}
-        <option value="mezzanine">+ Mezzanine</option><option value="storey">+ Upper floor</option>
       </select>
-      <div className="flex flex-wrap rounded-lg bg-slate-200/70 p-0.5">
-        {["Edit","Roof Plan","Presentation","Elevations","Smart 3D"].map((label,i)=>level&&(level.type!=="mezzanine"?i>0:i===1||i===2)?null:<button key={label} type="button" className={button}
+      <select aria-label="Add level" value="" className="rounded-lg bg-slate-50 p-2 text-xs font-semibold" onChange={e=>addLevel(e.target.value)}>
+        <option value="" disabled>+ Level</option><option value="mezzanine">Mezzanine</option><option value="storey">Upper floor</option>
+      </select>
+      </div>
+      <div role="group" aria-label="Drawing view" className="flex flex-wrap rounded-lg bg-slate-100 p-0.5">
+        {[["Edit",0],["Presentation",2],["Roof Plan",1],["Elevations",3],["Smart 3D",4]].map(([label,i])=>level&&(i===1||(level.type==="storey"&&i>=3))?null:<button key={label} type="button" className={button}
           aria-pressed={(model||(roof?1:presentation?2:0))===i} onClick={()=>{
             if((model||(roof?1:presentation?2:0))===i) return
             stop();camera.setHand(false);setRoof(i===1);present(i===2);setModel(i>=3?i:0)
@@ -611,17 +617,20 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
           }}>{label}</button>)}
       </div>
       {!model && <>
+      <div role="group" aria-label="Plan tools" className="flex w-full flex-wrap items-center gap-1 rounded-lg bg-slate-50 p-1">
       {!presentation && !roof && <>
-      <div className="flex items-center gap-0.5 border-l border-slate-200 pl-1">
-      {tools.map(([id,name,Icon])=><button key={id} title={name} aria-label={name} className={button} aria-pressed={!editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/><span className="hidden xl:inline">{name}</span></button>)}
-      <button className={button} onClick={()=>{stop();camera.setHand(false);modeTo("external");tell("Start on an existing wall or in open space. Draw back to a wall to close the wing.")}}><Plus size={15}/>New wing</button>
+      <div className="flex flex-wrap items-center gap-1">
+      {level?.type==="mezzanine"&&["Floor","Void"].map(t=><button key={t} className={button} disabled={t==="Void"&&!level.deck} aria-pressed={!hand&&tool===t}
+        onClick={()=>{stop();modeTo("select");camera.setHand(false);setTool(tool===t&&!hand?"":t)}}>{t==="Floor"&&level.deck?"Redraw":"Draw"} {t.toLowerCase()}</button>)}
+      {tools.map(([id,name,Icon])=><button key={id} title={name} aria-label={name} className={button} aria-pressed={!tool && !editing && !hand && mode===id} onClick={()=>{stop();camera.setHand(false);modeTo(id)}}><Icon size={16}/><span className="inline">{name}</span></button>)}
+      {!level&&<button className={button} onClick={()=>{stop();camera.setHand(false);modeTo("external");tell("Start on an existing wall or in open space. Draw back to a wall to close the wing.")}}><Plus size={15}/>New wing</button>}
       <button className={button} aria-pressed={editing} onClick={()=>{stop();modeTo("select");camera.setHand(false);setEditing(!editing)}}><DoorOpen size={16}/>Openings</button>
       <button className={button+" hover:text-red-700"} title={chosen?"Remove room":"Remove wall"} aria-label={chosen?"Remove room":"Remove wall"} disabled={editing || (!wall && !chosen)} onClick={remove}><Trash2 size={16}/></button>
       </div></>}
       {!roof && <details className="relative group" onKeyDown={e=>{if(e.key==="Escape") e.currentTarget.open=false}}
         onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false}}>
         <summary className={button+" cursor-pointer list-none group-open:bg-white [&::-webkit-details-marker]:hidden"}><Layers size={16}/>Layers</summary>
-        <div className="absolute top-full right-0 mt-2 grid w-44 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-lg [&>button]:justify-start">
+        <div className={`absolute top-full ${presentation?"left-0":"right-0"} z-10 mt-2 grid w-44 gap-1 rounded-xl border border-slate-200 bg-slate-50 p-2 shadow-lg [&>button]:justify-start`}>
       <button className={button} aria-pressed={dimensions} onClick={()=>{setDimensions(!dimensions);persist(saved,{dimensions:!dimensions})}}><Ruler size={16}/>Dimensions</button>
       <button className={button} aria-pressed={furniture} onClick={()=>{toggleFurniture(!furniture);persist(saved,{furniture:!furniture})}}><BedDouble size={16}/>Furniture</button>
       <button className={button} aria-pressed={floors} onClick={()=>{toggleFloors(!floors);persist(saved,{floors:!floors})}}>Finishes</button>
@@ -639,13 +648,13 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
             switchLevel(next.levels?.some(l=>l.id===active)?active:next.levels?.find(l=>!root.levels?.some(r=>r.id===l.id))?.id??"")
             onSave?.(next);setIndex(index+step)}}>{step<0?<Undo2 size={16}/>:<Redo2 size={16}/>}</button>)}
       </div>
-      </>}
+      </div></>}
     </div>
     {model===3 && <Elevations {...structure} {...{expanded,interior}} inspect={!!level} expand={camera.expand}/>}
     {model===4 && <SmartModel {...structure} {...{expanded,interior}} inspect={!!level} expand={camera.expand}/>}
     {!!model&&interior.warnings.map(w=><p key={w} className="text-xs text-orange-800">{w}</p>)}
     <div hidden={!!model}>
-    {level&&<p className="mt-2 text-xs text-slate-500">Roof plan and exports use the ground floor. Smart 3D and elevations include mezzanines only above ground.</p>}
+    {level&&presentation&&<div className="mt-3 text-xs font-semibold text-slate-600">{level.name} · FFL +{level.ffl} mm{report&&" · "+report.area.toFixed(2)+" m²"}{!walls.length&&!report&&" · Draw a floor in Edit to preview this level."}</div>}
     {!level && !model && !presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} tags={effectiveTags} spec={saved.spec}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_230px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200">
@@ -660,7 +669,6 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
           snapStatus("Nearest position found. Check the warnings below.")
         }} level={currentLevel} report={report} stair={report.stair} conflicts={report.stair?groundConflicts(report.stair,groundPlan):[]} update={patch=>{stop();modeTo("select");camera.setHand(false);updateLevel(patch)}}/>}
         {level&&<LevelPanel key={level.id+"-"+index} {...{level,report,tool,underlay,toggle,wings}} update={updateLevel}
-          setTool={t=>{stop();modeTo("select");camera.setHand(false);setTool(t)}}
           remove={()=>{if(window.confirm("Remove "+level.name+" and its drawing?")){push({...root,levels:root.levels.filter(l=>l!==level)});switchLevel("")}}}/>}
         {(!level||spaces.length>0)&&<div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>}
         {links.filter(d=>d.invalid).map(d=><p key={d.key} role="alert">Check connection · {d.sides.map(s=>s.name).join(" – ")}</p>)}
