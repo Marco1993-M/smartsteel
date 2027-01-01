@@ -29,7 +29,7 @@ export function RoofQuantities({plan}) {
   </div>
 }
 
-export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spec,open=false}) {
+export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spec,open=false,scoped=false}) {
   const [panel,setPanel]=useState(open?"Live takeoff":"")
   const q=useMemo(()=>takeoff({walls,spaces,rooms,doors,exterior},spec),[walls,spaces,rooms,doors,exterior,spec])
   const toggle=name=><button type="button" aria-expanded={panel===name} className="rounded-md px-2 py-1.5 font-semibold hover:bg-slate-100 aria-expanded:bg-orange-50 aria-expanded:text-orange-800"
@@ -37,13 +37,13 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
   const invalid=exterior.invalid.length || exterior.unplaced.length
   return <section className="mt-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs text-slate-600">
     <div className="flex flex-wrap items-center gap-2">
-      {toggle("Live takeoff")}
-      <div className="ml-auto flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+      {toggle(scoped?"Ground floor detail":"Live takeoff")}
+      {!scoped&&<div className="ml-auto flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
         {q?<><span>Net <b>{quantity(q.net)}</b></span><span>Footprint <b>{quantity(q.gross)}</b></span>
           <span>Slab <b>{quantity(q.floor,"m³")}</b></span><span>Roof est. <b>{quantity(q.roof)}</b></span></>:"Close a wing to see quantities."}
-      </div>
+      </div>}
     </div>
-    {panel==="Live takeoff" && q && <div className="mt-2 space-y-3 border-t border-slate-100 py-3">
+    {panel && q && <div className="mt-2 space-y-3 border-t border-slate-100 py-3">
       <div className="grid gap-5 md:grid-cols-3">
         {[
           ["Floor & roof",["Floor finish / flat ceiling",quantity(q.net)],["Slab area",quantity(q.gross)],["Slab concrete",quantity(q.floor,"m³")],["Roof covering · estimate",quantity(q.roof)]],
@@ -60,7 +60,7 @@ export default function SmartTakeoff({walls,spaces,rooms,doors,exterior,tags,spe
         </div>
       </div>
       {q.roofPlan.wings.some(w=>w.config.height!==spec.height) && <p className="text-orange-800">Wall quantities use the default {spec.height} mm height. Check raised wings separately.</p>}
-      <p>Concept quantities for the whole plan. Finish all wings before measuring. Internal faces assume flat ceilings and deduct both sides of openings. Slab excludes footings. No waste allowance.</p>
+      <p>{scoped?"Ground floor in isolation, before upper roof deductions.":"Concept quantities for the whole plan."} Finish all wings before measuring. Internal faces assume flat ceilings and deduct both sides of openings. Slab excludes footings. No waste allowance.</p>
       {!!q.roofPlan.wings.length && <section className="border-t border-slate-100 pt-2">
         <strong>Roof quantities · estimate</strong><RoofQuantities plan={q.roofPlan}/>
       </section>}

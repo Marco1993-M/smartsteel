@@ -200,7 +200,7 @@ export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,exp
       {["Courtyard","Garage","Above"].map(v=><button className={button} key={v} aria-pressed={view===v}
         onClick={()=>{setView(v);api.current?.orient(v)}}>{v}</button>)}
       {hasDeck&&<>
-        <button className={button} aria-pressed={view==="Mezzanine"} onClick={()=>{toggle(true);setView("Mezzanine");api.current?.orient("Mezzanine")}}>Mezzanine</button>
+        <button className={button} aria-pressed={view==="Mezzanine"} onClick={()=>{toggle(true);setView("Mezzanine");api.current?.orient("Mezzanine")}}>{interior.datums.length?"Mezzanine":"Stairs"}</button>
         <button className={button} aria-pressed={isolate} onClick={()=>{if(!isolate){toggle(true);setView("Mezzanine")}solo(!isolate)}}>{isolate?"Show building":"Isolate floor"}</button>
       </>}
       <button disabled={isolate} className={button+" ml-auto disabled:opacity-40"} aria-pressed={off} onClick={()=>toggle(!off)}><Layers size={15}/>{off?"Show roof":"Hide roof"}</button>
@@ -217,7 +217,7 @@ export default function SmartModel({walls,roofs,doors,exterior,spec,expanded,exp
     {section && <CutControl {...{face,at}} wings={roofs.wings} change={v=>setFraction((v-start)/(end-start))}/>}
     <div className="flex flex-wrap justify-between gap-2 px-5 py-3 text-xs text-stone-600">
       <span>{drawing?"Building levels · mm above finished floor · Front faces plan bottom":"Drag to orbit · Scroll to zoom · Right-drag to pan"}</span>
-      <span>{roofs.wings.length} roof sections · {exterior.openings.length} exterior openings · Concept model</span>
+      <span>{roofs.wings.filter(w=>!w.covered).length} roof sections · {roofs.stack?.reduce((n,r)=>n+r.exterior.openings.length,0)??exterior.openings.length} exterior openings · Concept model</span>
     </div>
   </div>
 }

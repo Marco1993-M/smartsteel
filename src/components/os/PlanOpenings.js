@@ -89,7 +89,7 @@ export function OpeningLayer({plan,edit,draft,dragging,locked,onSelect}) {
       transform={`translate(${x} ${y}) rotate(${vertical?90:0}) translate(${-len/2} 0)`}
       {...handle(openings[i])}
       stroke={edit && draft?.id===o.id?"#ff5b36":"#24313a"} strokeWidth=".022">
-      <title>{o.kind} · {o.width} × {o.height} mm · Sill {o.sill} mm</title>
+      <title>{`${o.kind} · ${o.width} × ${o.height} mm · Sill ${o.sill} mm`}</title>
       <rect y="-.085" width={len} height=".17" fill="white" stroke="none"/>
       {plan.freeform && o.kind==="Hinged" && <g transform={`translate(${o.far?len:0} 0) scale(${o.far?-1:1} ${(openings[i].sides[0]?-1:1)*(vertical?-1:1)})`} fill="none" pointerEvents="none">
         <path d={`M0 .075v${len}`} strokeWidth=".05"/>

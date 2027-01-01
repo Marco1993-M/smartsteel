@@ -1,4 +1,5 @@
-import {mezzanineModel} from "../../lib/mezzanineModel.mjs"
+import {buildingSchedule} from "../../lib/buildingSchedule.mjs"
+import BuildingAreas from "./BuildingAreas"
 import {StairDrawing,StairPanel} from "./StairTools"
 import {stairLayout,stairFloor,groundConflicts,stairSnap} from "../../lib/formStairs.mjs"
 import {LevelPanel,Underlay,LevelProof} from "./LevelTools"
@@ -16,7 +17,6 @@ import {captureLounge,manualLayout,position} from "../../lib/manualLounge.mjs"
 import PresentationWalls from "./PresentationWalls"
 import {planStyle,penSet,pens,planWidthMM} from "../../lib/drawingStandard.mjs"
 import {FloorLayer,FloorControls} from "./FloorFinishes"
-import {formChecks} from "../../lib/formChecks.mjs"
 import {SmartChecks,Section,CheckOverlay} from "./SmartChecks"
 import {Lock,Unlock,ListChecks} from "lucide-react"
 import SmartTakeoff,{BuildingProperties} from "./SmartTakeoff"
@@ -216,9 +216,10 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     commit(walls,saved.tags,settings)
   }
   const roofs=useMemo(()=>roofPlan(walls,saved.spec,rooms),[walls,saved.spec,rooms])
-  const groundRoofs=useMemo(()=>({wings}),[wings])
-  const structure=level?{walls:root.walls,roofs:groundRoofs,doors:groundPlan.doors,exterior:groundPlan.exterior,spec:root.spec}:{walls,roofs,doors,exterior,spec:saved.spec}
-  const interior=useMemo(()=>model?mezzanineModel(root.levels,level?wings:roofs.wings):null,[model,root.levels,level,wings,roofs])
+  const building=useMemo(()=>print||specMode?null:buildingSchedule(root),[root,print,specMode])
+  const {structure,interior,issues=[]}=building??{}
+  const scheduled=building?.rows.find(r=>r.id===(level?.id||""))
+  const netRoom=i=>!ghost&&level&&scheduled?.roomAreas[i]!=null?scheduled.roomAreas[i]:rooms[i].area
   const activeRoof=roofs.wings.find(w=>w.key===roofKey)??roofs.wings[0]
   function splitRoof(split) {
     const spec=saved.spec??buildingDefaults
@@ -545,9 +546,6 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const dims=chosen && [chosen.w,chosen.h].sort((a,b)=>a-b)
   const warning=sizes && (dims[0]<sizes[0] || dims[1]<sizes[1])
   const effectiveTags=useMemo(()=>tags.map(t=>t?.floor || !saved.spec?.floor?t:{...t,floor:saved.spec.floor}),[tags,saved.spec])
-  const issues=useMemo(()=>print||presentation||model||specMode?[]:
-    formChecks({walls,spaces,rooms,tags:effectiveTags,fits,links,exterior,roofs,level:currentLevel,report,wings,groundPlan}),
-    [print,presentation,model,specMode,walls,spaces,rooms,effectiveTags,fits,links,exterior,roofs,currentLevel,report,wings,groundPlan])
   if(specMode) return <SmartSpec {...{walls,spaces,rooms,doors,exterior,tags,effectiveTags,roofs,changeRoof,catalog,saveCatalog}}
     spec={{...buildingDefaults,...saved.spec}}
     update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}
@@ -559,6 +557,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
   const idle=!editing&&mode==="select"&&!chosen&&!wall
   function inspect(issue) {
     stop();modeTo("select");camera.setHand(false)
+    if(issue.levelId!=null)activate(issue.levelId)
     setPanel(issue.panel||"");setIssue(issue.message?issue:null)
     setRoof(issue.panel==="roof")
     if(issue.panel==="roof")selectRoof(issue.key||"")
@@ -568,7 +567,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
     else if(issue.wall!=null)select(issue.wall)
     if(issue.panel==="furniture")toggleFurniture(true)
     if(issue.boxes?.length)camera.fitTo([...issue.boxes,...(issue.below||[])].flatMap(perimeter))
-    else camera.fit()
+    else camera.fitTo([...root.walls,...(root.levels?.find(l=>l.id===issue.levelId)?.walls??[])])
     camera.svg.current?.focus({preventScroll:true})
     requestAnimationFrame(()=>camera.svg.current?.scrollIntoView({block:"nearest"}))
   }
@@ -627,9 +626,9 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
           {spaces.map((s,i)=><g key={i} pointerEvents="none" data-room-tag={i}
             transform={`translate(${s.anchor.x} ${s.anchor.y}) rotate(${s.h>s.w && s.w<2600?-90:0})`}
             fill={ink} stroke="white" strokeWidth={78*scale} strokeLinejoin="round" textAnchor="middle" paintOrder="stroke">
-            {presentation?<PlanTag room={rooms[i]} space={s} scale={scale}/>:<>
+            {presentation?<PlanTag room={{...rooms[i],area:netRoom(i)}} space={s} scale={scale}/>:<>
             <text y={-45*scale} fontSize={320*scale} fontWeight="600">{rooms[i].name}</text>
-            <text y={330*scale} fontSize={280*scale}>{area(rooms[i].area)}</text></>}
+            <text y={330*scale} fontSize={280*scale}>{area(netRoom(i))}</text></>}
           </g>)}
           {spaces[drop]?.cells.map((c,i)=><rect key={i} x={c.x} y={c.y} width={c.w} height={c.h} fill={orange} opacity=".16" pointerEvents="none"/>)}
           {!locked && chosen && kind && !tags[room]?.link && !presentation && !hand && !editing && mode==="select" &&
@@ -657,7 +656,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
       </select>
       </div>
       <div role="group" aria-label="Drawing view" className="flex flex-wrap rounded-lg bg-slate-100 p-0.5">
-        {[["Edit",0],["Presentation",2],["Roof Plan",1],["Elevations",3],["Smart 3D",4]].map(([label,i])=>level&&(i===1||(level.type==="storey"&&i>=3))?null:<button key={label} type="button" className={button}
+        {[["Edit",0],["Presentation",2],["Roof Plan",1],["Elevations",3],["Smart 3D",4]].map(([label,i])=>level?.type==="mezzanine"&&i===1?null:<button key={label} type="button" className={button}
           aria-pressed={(model||(roof?1:presentation?2:0))===i} onClick={()=>{
             if((model||(roof?1:presentation?2:0))===i) return
             stop();camera.setHand(false);setRoof(i===1);present(i===2);setModel(i>=3?i:0)
@@ -700,18 +699,19 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
       </div>
       </div></>}
     </div>
-    {model===3 && <Elevations {...structure} {...{expanded,interior}} inspect={!!level} expand={camera.expand}/>}
-    {model===4 && <SmartModel {...structure} {...{expanded,interior}} inspect={!!level} expand={camera.expand}/>}
+    {model===3 && <Elevations {...structure} {...{expanded,interior}} inspect={level?.type==="mezzanine"} expand={camera.expand}/>}
+    {model===4 && <SmartModel {...structure} {...{expanded,interior}} inspect={level?.type==="mezzanine"} expand={camera.expand}/>}
     {!!model&&interior.warnings.map(w=><p key={w} className="text-xs text-orange-800">{w}</p>)}
     <div hidden={!!model}>
-    {level&&presentation&&<div className="mt-3 text-xs font-semibold text-slate-600">{level.name} · FFL +{level.ffl} mm{report&&" · "+report.area.toFixed(2)+" m²"}{!walls.length&&!report&&" · Draw a floor in Edit to preview this level."}</div>}
-    {!level && !model && !presentation && !roof && <SmartTakeoff {...{walls,spaces,rooms,doors,exterior}} tags={effectiveTags} spec={saved.spec}/>}
+    {level&&presentation&&<div className="mt-3 text-xs font-semibold text-slate-600">{level.name} · FFL +{level.ffl} mm{scheduled&&" · "+scheduled.net.toFixed(2)+" m² net"}{!walls.length&&!report&&" · Draw a floor in Edit to preview this level."}</div>}
+    {!model&&!presentation&&!roof&&<BuildingAreas building={building} active={level?.id||""} select={switchLevel}/>}
+    {!level && !model && !presentation && !roof && <SmartTakeoff scoped {...{walls,spaces,rooms,doors,exterior}} tags={effectiveTags} spec={saved.spec}/>}
     <div className={presentation?"mt-4":"mt-4 grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_270px]"}>
       <div className="min-w-0 overflow-auto rounded-xl border border-slate-200 [&>svg]:scroll-mt-52">
         {drawing}
       </div>
       {!presentation&&<aside className={(review?"order-first lg:order-none ":"")+"min-w-0 space-y-3 text-xs leading-5 text-slate-600"}>
-      {review?<SmartChecks issues={issues} name={level?.name||"Ground floor"} inspect={inspect} close={()=>setReview(false)}/>:<>
+      {review?<SmartChecks issues={issues} active={level?.id||""} name={root.levels?.length?"Whole building":"Ground floor"} inspect={inspect} close={()=>setReview(false)}/>:<>
       {focusIssue&&<div className="rounded-lg bg-orange-50 p-3 text-orange-900"><strong>{focusIssue.group}</strong><p>{focusIssue.message}</p>{focusIssue.below&&<p>Grey · obstacle below<br/>Orange · stair and approach</p>}
         <button className="mt-1 font-semibold underline" onClick={()=>setReview(true)}>Back to checks</button></div>}
       {roof?<RoofPanel plan={roofs} active={activeRoof} select={key=>{setIssue(null);selectRoof(key)}} update={changeRoof} splitRoof={splitRoof}/>:<div hidden={presentation} className="space-y-4 text-xs leading-5 text-slate-600">
@@ -724,7 +724,7 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
         }} level={currentLevel} report={report} stair={report.stair} conflicts={report.stair?groundConflicts(report.stair,groundPlan):[]} update={patch=>{stop();modeTo("select");camera.setHand(false);updateLevel(patch)}}/></Section>}
         {idle&&level&&<LevelPanel expanded={panel!=="stairs"&&panel!=="guards"} key={level.id+"-"+index} {...{level,report,tool,underlay,toggle,wings}} update={updateLevel}
           remove={()=>{if(window.confirm("Remove "+level.name+" and its drawing?")){push({...root,levels:root.levels.filter(l=>l!==level)});switchLevel("")}}}/>}
-        {idle&&(!level||spaces.length>0)&&<div><h4 className="font-serif text-3xl text-slate-950">{area(rooms.reduce((n,s)=>n+s.area,0))}</h4>Net floor area · {spaces.length} spaces</div>}
+        {idle&&(!level||spaces.length>0)&&<div><h4 className="font-serif text-3xl text-slate-950">{area(scheduled?.net??0)}</h4>Net floor area · {spaces.length} spaces</div>}
         {idle&&!level&&<Section title="Building properties"><BuildingProperties compact spec={{...buildingDefaults,...saved.spec}} update={spec=>commit(walls,saved.tags,saved.connections,saved.openings,spec)}/></Section>}
         {idle&&dimensions&&<p>mm · Wall centres and overall outside dimensions</p>}
         {chosen&&!editing&&mode==="select"&&<h4 className="font-serif text-2xl text-slate-950">{rooms[room].name}</h4>}
@@ -743,11 +743,11 @@ export default function FreeformPlan({initial,onSave,print=false,specMode=false,
             if(e.target.value || tags[room]?.floor) next.push({...chosen.anchor,kind:e.target.value||undefined,floor:tags[room]?.floor})
             commit(walls,next,saved.connections,(saved.openings||[]).filter(o=>o.id!=="garage-"+ids[room]))
           }}><option value="">Unassigned</option>{options.map(([id,v])=><option key={id} value={id}>{v[0]}</option>)}</select></label>
-          <p>{chosen.rectangular?Math.round(rooms[room].w*1000)+" × "+Math.round(rooms[room].h*1000)+" mm clear":"Irregular room · Check clear widths"} · {area(rooms[room].area)}</p>
+          <p>{chosen.rectangular?Math.round(rooms[room].w*1000)+" × "+Math.round(rooms[room].h*1000)+" mm clear":"Irregular room · Check clear widths"} · {area(netRoom(room))}</p>
           <button className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#ab3218] hover:underline" onClick={remove}><Trash2 size={14}/>Remove room</button>
           {!locked && kind && !tags[room]?.link && <p>Drag Move on the plan to swap room functions, finishes and furniture. Walls and openings stay in place.</p>}
           {host && <Section title="Wing & roof"><WingActions key={host+index} {...{host,plan,roofs,links}} apply={applyMove}/>
-            {!level&&<button className="font-semibold text-[#ab3218]" onClick={()=>inspect({panel:"roof",key:hostWing.key,boxes:[hostWing.whole]})}>Roof & wall height ↗</button>}
+            {level?.type!=="mezzanine"&&<button className="font-semibold text-[#ab3218]" onClick={()=>inspect({panel:"roof",key:hostWing.key,boxes:[hostWing.whole]})}>Roof & wall height ↗</button>}
           </Section>}
           <Section key={"finish"+room+panel} title="Floor finish" expanded={panel==="finish"}><FloorControls defaultFloor={saved.spec?.floor} floor={tags[room]?.floor} update={setFloor} connected={group.size>1}/></Section>
           {zones.some(d=>d.sides.includes(rooms[room])) && <p>Open plan · Drag the dashed boundary to adjust the zones. Dimensions run to the dashed line.</p>}

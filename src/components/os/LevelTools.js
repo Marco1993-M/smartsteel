@@ -13,7 +13,7 @@ export function LevelPanel({expanded=true,level,report,update,tool,underlay,togg
     <summary className="cursor-pointer font-semibold text-slate-900">Level properties</summary>
     <div className="mt-2 grid gap-2">
       {report&&<div className="rounded-lg bg-white p-2">
-        <strong className="font-serif text-xl text-slate-900">{report.area.toFixed(2)} m² floor</strong>
+        <strong className="font-serif text-xl text-slate-900">{report.area.toFixed(2)} m² deck</strong>
         <div className="my-2 flex h-1.5 overflow-hidden rounded bg-orange-200"><span style={{width:100*report.usable/report.area+"%"}} className="bg-teal-600"/></div>
         <div>{report.usable.toFixed(2)} m² at target</div>
         <div>{(report.area-report.usable).toFixed(2)} m² below target</div>

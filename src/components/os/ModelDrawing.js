@@ -11,13 +11,15 @@ export function ModelDrawing({mode,face,at,wings,projection,interior,overlay}) {
   const x=value=>mid+(value-centre[2-axis]*1000)*scale*sign*(axis===0?-1:1)
   const y=value=>zero-value*scale
   const levels=new Map([[0,"FFL"]])
-  for(const {config,rise} of wings) {
+  for(const {config,rise,covered} of wings) {
+    if(covered)continue
     levels.set(config.height,"Plate")
     if(config.roof==="Parapet") levels.set(Math.round(config.height+rise+config.parapet+53),"Coping")
     else if(["Gable","Hip"].includes(config.roof)) levels.set(Math.round(config.height+rise),"Ridge")
     else if(config.roof==="Mono-pitch") levels.set(Math.round(config.height+rise),"High")
   }
   for(const value of interior?.datums??[])levels.set(value,"Mezz.")
+  for(const {ffl} of wings)if(ffl)levels.set(ffl,"FFL")
   const left=mid-extent/2,right=mid+extent/2
   const font=width<600?9:11
   const pad=font*9

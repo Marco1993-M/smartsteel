@@ -41,7 +41,7 @@ export default function Elevations({walls,roofs,doors,exterior,spec,expanded,exp
       {Object.keys(directions).map(d=><button type="button" key={d} aria-pressed={d===face}
         className="rounded-lg px-3 py-2 hover:bg-white aria-pressed:bg-white aria-pressed:text-[#b53c20] aria-pressed:shadow-sm"
         onClick={()=>setFace(d)}>{d}</button>)}
-      {!!interior?.boxes.length&&<button className="rounded-lg border px-3 py-2 aria-pressed:bg-orange-50 aria-pressed:text-orange-800" aria-pressed={overlay} onClick={()=>show(!overlay)}>Mezzanine overlay</button>}
+      {!!interior?.boxes.length&&<button className="rounded-lg border px-3 py-2 aria-pressed:bg-orange-50 aria-pressed:text-orange-800" aria-pressed={overlay} onClick={()=>show(!overlay)}>{interior.datums.length?"Mezzanine":"Stair"} overlay</button>}
       <button type="button" className="ml-auto p-2" aria-label={expanded?"Exit full screen":"Full screen"} onClick={()=>expand(!expanded)}>{expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}</button>
     </div>
     <div ref={host} className="relative bg-[#f6f4eb]" style={{height:expanded?"max(340px,calc(100dvh - 270px))":"clamp(340px,52vh,780px)"}}>
