@@ -147,7 +147,7 @@ export function buildingSchedule(root) {
       if(level&&plan.roofs.wings.some(w=>difference([w.base],ground.roofs.wings.map(g=>g.base)).length))
         add({group:"Structure",panel:"level",message:"Upper floor projects beyond ground footprint. Review support.",boxes:plan.roofs.wings.map(w=>w.base)})
     }
-    stack.push({...plan,ffl,roofs:{wings:local},covers,slab:level?row.floor:null,thickness:level?.thickness})
+    stack.push({...plan,ffl,sourceJunctions:plan.roofs.junctions,roofs:{wings:local},covers,slab:level?row.floor:null,thickness:level?.thickness})
   }
   return {rows,total,issues,coverings,interior,structure:{...ground,roofs:{wings,stack}}}
 }
