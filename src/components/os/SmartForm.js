@@ -105,7 +105,7 @@ export default function SmartForm({specMode,openForm,value,save,recoveryKey,prev
       <button className={button} onClick={()=>{setSample(false);openForm()}}>Open Smart Form →</button>
     </header>
     {warning && <p role="alert">{warning}</p>}
-    {current?<FreeformPlan key={"spec-"+current.id} specMode catalog={value?.products} saveCatalog={products=>write(designs,current.id,preferred,products)} initial={current.plan} onSave={plan=>patch({plan})}/>:<p>Restore or create a design in Smart Form to start specifying.</p>}
+    {current?<FreeformPlan key={"spec-"+current.id} designName={current.name} specMode catalog={value?.products} saveCatalog={products=>write(designs,current.id,preferred,products)} initial={current.plan} onSave={plan=>patch({plan})}/>:<p>Restore or create a design in Smart Form to start specifying.</p>}
   </section>
   return <section className="rounded-2xl border border-slate-200 bg-white p-4 text-slate-800">
     <div className="flex flex-wrap items-center gap-2">

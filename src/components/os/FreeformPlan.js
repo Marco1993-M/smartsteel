@@ -7,6 +7,7 @@ import {newLevel,withLevel,rectangle,envelope,validateDeck,deckReport} from "../
 import WingActions from "./WingActions"
 import {perimeter,swapRooms} from "../../lib/formMoves.mjs"
 import {standardWall} from "../../lib/smartSpec.mjs"
+import {reopenReviews} from "../../lib/specReadiness.mjs"
 import SmartSpec from "./SmartSpec"
 import dynamic from "next/dynamic"
 import Elevations from "./Elevations"
@@ -110,7 +111,7 @@ function RoomSize({walls,space,finished,apply}) {
   </div>
 }
 
-export default function FreeformPlan({initial,onSave,print=false,printLevel="",printBuilding,specMode=false,catalog,saveCatalog}) {
+export default function FreeformPlan({initial,onSave,print=false,printLevel="",printBuilding,specMode=false,designName,catalog,saveCatalog}) {
   const [history,setHistory]=useState(()=>[initial || {walls:[],tags:[],spec:buildingDefaults}])
   const [index,setIndex]=useState(0)
   const [mode,modeTo]=useState(initial?.walls.length?"select":"external")
@@ -303,6 +304,7 @@ export default function FreeformPlan({initial,onSave,print=false,printLevel="",p
     push(level?withLevel(root,edited):edited)
   }
   function push(result) {
+    result=reopenReviews(root,result)
     setIssue(null)
     const entries=[...history.slice(0,index+1),result].slice(-80)
     onSave?.(result)
@@ -546,12 +548,12 @@ export default function FreeformPlan({initial,onSave,print=false,printLevel="",p
   const dims=chosen && [chosen.w,chosen.h].sort((a,b)=>a-b)
   const warning=sizes && (dims[0]<sizes[0] || dims[1]<sizes[1])
   const effectiveTags=useMemo(()=>tags.map(t=>t?.floor || !saved.spec?.floor?t:{...t,floor:saved.spec.floor}),[tags,saved.spec])
-  if(specMode) return <SmartSpec {...{walls,spaces,rooms,doors,exterior,tags,effectiveTags,roofs,changeRoof,catalog,saveCatalog}}
+  if(specMode) return <SmartSpec {...{designName,walls,spaces,rooms,doors,exterior,tags,effectiveTags,roofs,changeRoof,catalog,saveCatalog}}
     spec={{...buildingDefaults,...saved.spec}}
     update={spec=>commit(saved.walls,saved.tags,saved.connections,saved.openings,spec)}
-    setRoomFloor={(i,floor)=>{
+    fits={fits} changeRoom={(i,patch)=>{
       const next=saved.tags.filter(t=>t!==tags[i])
-      if(tags[i]||floor) next.push({...spaces[i].anchor,...tags[i],floor})
+      if(tags[i]||patch.floor||patch.roomSpec) next.push({...spaces[i].anchor,...tags[i],...patch})
       commit(saved.walls,next)
     }}/>
   const idle=!editing&&mode==="select"&&!chosen&&!wall
@@ -740,7 +742,9 @@ export default function FreeformPlan({initial,onSave,print=false,printLevel="",p
         </>:chosen?<>
           <label>Room function<select className={field} value={kind||""} onChange={e=>{
             const next=saved.tags.filter(t=>t!==tags[room])
-            if(e.target.value || tags[room]?.floor) next.push({...chosen.anchor,kind:e.target.value||undefined,floor:tags[room]?.floor})
+            const roomSpec=tags[room]?.roomSpec
+            if(e.target.value || tags[room]?.floor || roomSpec) next.push({...chosen.anchor,kind:e.target.value||undefined,
+              floor:tags[room]?.floor,roomSpec:roomSpec&&{...roomSpec,fixturesChecked:undefined}})
             commit(walls,next,saved.connections,(saved.openings||[]).filter(o=>o.id!=="garage-"+ids[room]))
           }}><option value="">Unassigned</option>{options.map(([id,v])=><option key={id} value={id}>{v[0]}</option>)}</select></label>
           <p>{chosen.rectangular?Math.round(rooms[room].w*1000)+" × "+Math.round(rooms[room].h*1000)+" mm clear":"Irregular room · Check clear widths"} · {area(netRoom(room))}</p>

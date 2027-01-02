@@ -1,3 +1,6 @@
+import {readiness} from "../../lib/specReadiness.mjs"
+import SpecReview from "./SpecReview"
+import {Assemblies,RoomBook} from "./SpecSchedule"
 import SpecProducts,{ProductSelect} from "./SpecProducts"
 import {starterProducts,claddingSelection} from "../../lib/specProducts.mjs"
 import {standardWall,wallSchedule,trades} from "../../lib/smartSpec.mjs"
@@ -35,23 +38,41 @@ function WingKey({wings,focus}) {
   </svg>
 }
 
-export default function SmartSpec({walls,spaces,rooms,doors,exterior,tags,effectiveTags,roofs,changeRoof,spec,update,setRoomFloor,catalog=[],saveCatalog}) {
+export default function SmartSpec({designName,walls,spaces,rooms,doors,exterior,tags,effectiveTags,roofs,changeRoof,spec,update,changeRoom,fits,catalog=[],saveCatalog}) {
   const [library,showLibrary]=useState(false)
   const products=[...catalog,...starterProducts]
   const [focus,setFocus]=useState(null)
-  const [group,setGroup]=useState(3)
+  const [group,setGroup]=useState(-1)
   const [takeoff,showTakeoff]=useState(false)
   const wall=spec.wallAssembly??standardWall
-  const {name,sections}=trades[group]
+  const {name,sections}=trades[group]??{}
+  const [section,select]=useState(0)
+  const [pending,filter]=useState(false)
+  const [target,aim]=useState(null)
+  function open(page,key=null){
+    aim(key)
+    if(key)requestAnimationFrame(()=>document.querySelector("[data-spec-target]")?.scrollIntoView({block:"start"}))
+    showTakeoff(false)
+    showLibrary(page==="library")
+    if(page!=="library")setGroup(page)
+  }
+  const report=readiness({spec,wall,wings:roofs.wings,rooms,tags,fits,products,walls,exterior,doors})
+  const summary=[
+    ["Assemblies",report.assemblies,-1],["Rooms",rooms.length,-2],
+    ["Selected products",report.products,"library"],["Open checks",report.outstanding,-3]
+  ]
   const finish=finishKey(spec.finish),cover=spec.covering??coverings[0]
   const roofOptions=coverings.map(v=>[v,v])
   const total=rooms.reduce((n,r)=>n+r.area,0)
   return <div className="grid items-start gap-5 text-xs text-slate-600 lg:grid-cols-[228px_minmax(0,1fr)]">
     <nav aria-label="Specification groups" className={card+" !p-3 lg:sticky lg:top-3"}>
+      {["Assemblies","Room schedule","Spec review"].map((label,i)=><button key={label} type="button"
+        className="w-full rounded-lg px-3 py-3 text-left text-sm font-semibold hover:bg-stone-50 aria-pressed:bg-orange-50 aria-pressed:text-[#aa351e]"
+        aria-pressed={group===-1-i&&!library&&!takeoff} onClick={()=>{filter(false);open(-1-i)}}>{label}</button>)}
       <p className="px-3 py-2 font-semibold uppercase tracking-widest text-slate-500">Work sections</p>
       <div className="grid grid-cols-2 gap-1 lg:grid-cols-1">
         {trades.map(({name,sections},i)=><button type="button" aria-pressed={group===i&&!takeoff&&!library} key={name}
-          onClick={()=>{setGroup(i);showTakeoff(false);showLibrary(false)}} className="rounded-lg px-3 py-2.5 text-left hover:bg-slate-50 aria-pressed:bg-orange-50 aria-pressed:text-[#aa351e]">
+          onClick={()=>open(i)} className="rounded-lg px-3 py-2.5 text-left hover:bg-slate-50 aria-pressed:bg-orange-50 aria-pressed:text-[#aa351e]">
           <strong className="block text-[13px]">{name}</strong>
           <span className="font-mono text-[11px] opacity-75">{sections.map(([code])=>code).join(" · ")}</span>
         </button>)}
@@ -61,9 +82,30 @@ export default function SmartSpec({walls,spaces,rooms,doors,exterior,tags,effect
       <p className="px-3 py-2 text-[11px]">Trade references follow PW371-A. Section 00 is Pequeño’s own.</p>
     </nav>
     <div className="min-w-0 space-y-4">
-    {library?<SpecProducts {...{products,wall}} wings={roofs.wings}
+    <section aria-label="Specification summary" className="rounded-2xl border border-stone-200 bg-[#faf9f5] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-2">
+        <strong className="font-mono text-[11px] uppercase tracking-widest text-[#a1371c]">Specification · Ground floor</strong>
+        <span>{designName||"Working draft"}</span>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-1 sm:grid-cols-4">
+        {summary.map(([label,value,page])=><button key={label} type="button" onClick={()=>{
+          if(page===-3){
+            filter(true)
+            select(Math.max(0,report.groups.findIndex(([,rows])=>rows.some(r=>r.checks.length))))
+          }
+          open(page)
+        }} className={"rounded-xl p-2 text-left hover:bg-white "+(page===-3&&value?"bg-orange-50 text-[#a1371c]":"text-stone-800")}>
+          <span className="block font-serif text-3xl">{value}</span>{label} →
+        </button>)}
+      </div>
+      {!rooms.length&&<p className="px-2 pt-2 text-amber-900">Draw enclosed rooms to check the room schedule.</p>}
+    </section>
+    {library?<SpecProducts {...{products,wall}} assemblies={spec.assemblies} wings={roofs.wings}
       save={item=>saveCatalog([item,...catalog.filter(p=>p.id!==item.id)])}
-      back={()=>{showLibrary(false);setGroup(3)}}/>:takeoff?<SmartTakeoff {...{walls,spaces,rooms,doors,exterior,spec}} tags={effectiveTags} open/>:<>
+      back={()=>{showLibrary(false);setGroup(3)}}/>:takeoff?<SmartTakeoff {...{walls,spaces,rooms,doors,exterior,spec}} tags={effectiveTags} open/>:
+      group===-3?<SpecReview groups={report.groups} {...{wall,rooms,open,designName,section,select,pending,filter}} wings={roofs.wings}/>:
+      group===-1?<Assemblies entries={report.groups[0][1]} {...{target,spec,update,products,wall,open,rooms,tags,doors,exterior}} wings={roofs.wings}/>:
+      group===-2?<RoomBook {...{target,rooms,tags,fits,spec,update,changeRoom,floors,floorValue}}/>:<>
     <h2 className="font-serif text-3xl text-slate-950">{name}</h2>
     {group===0 &&
 
@@ -78,7 +120,7 @@ export default function SmartSpec({walls,spaces,rooms,doors,exterior,tags,effect
       </div>
     </section>}
     {group===3 && <>
-    <WallAssembly products={products} openLibrary={()=>showLibrary(true)} wall={wall} save={wallAssembly=>update({...spec,wallAssembly})}/>
+    <div data-spec-target={target===wall.code?"":undefined} className="scroll-mt-24"><WallAssembly products={products} openLibrary={()=>showLibrary(true)} wall={wall} save={wallAssembly=>update({...spec,wallAssembly})}/></div>
     {roofs.wings.length>0?<section className={card}>
       <h3 className="text-base font-semibold text-slate-950">External walls and roofs by wing</h3>
       <div className="mt-3 grid items-center gap-5 xl:grid-cols-[160px_1fr]">
@@ -89,7 +131,7 @@ export default function SmartSpec({walls,spaces,rooms,doors,exterior,tags,effect
           const facing=finishKey(config.finish)
           const product=config.cladding?.finish===facing?config.cladding.product:null
           const automatic=wallSchedule(wall,{config:{...config,assembly:undefined}}).assigned
-          return <div key={key} className="grid items-center gap-3 py-3 sm:grid-cols-2 xl:grid-cols-[1fr_1.3fr_1fr_1.3fr]"
+          return <div key={key} data-spec-target={target==="Wing "+number?"":undefined} className="scroll-mt-24 grid items-center gap-3 py-3 sm:grid-cols-2 xl:grid-cols-[1fr_1.3fr_1fr_1.3fr]"
             onMouseEnter={()=>setFocus(key)} onMouseLeave={()=>setFocus(null)} onFocus={()=>setFocus(key)} onBlur={()=>setFocus(null)}>
             <div><strong className="text-sm text-slate-900">Wing {number} · {config.roof}</strong>
               <p className="mt-1">{config.height} mm plate · {area.toFixed(2)} m² roof</p></div>
@@ -119,11 +161,11 @@ export default function SmartSpec({walls,spaces,rooms,doors,exterior,tags,effect
     </section>:<p className={card}>Close an exterior outline in Smart Form to specify individual wings.</p>}
     </>}
     {group===4 && !!rooms.length && <section className={card}>
-      <h3 className="text-base font-semibold text-slate-950">Room finishes</h3>
+      <button className="float-right font-semibold text-[#ab3218]" onClick={()=>open(-2)}>Room schedule →</button><h3 className="text-base font-semibold text-slate-950">Room finishes</h3>
       <p className="mt-1">{rooms.length} spaces · {total.toFixed(2)} m² net floor area</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {rooms.map((r,i)=><Choice key={r.id??i} label={r.name+" · "+r.area.toFixed(2)+" m²"} options={floors}
-          value={tags[i]?.floor?.type} inherit={"Default · "+(spec.floor?.type??"Unspecified")} change={v=>setRoomFloor(i,floorValue(v))}/>)}
+          value={tags[i]?.floor?.type} inherit={"Default · "+(spec.floor?.type??"Unspecified")} change={v=>changeRoom(i,{floor:floorValue(v)})}/>)}
       </div>
     </section>}
     <section className={card}>
@@ -132,13 +174,14 @@ export default function SmartSpec({walls,spaces,rooms,doors,exterior,tags,effect
       {sections.map(([code,title])=>{
         const entry=spec.trades?.[code]??{}
         const patch=changes=>update({...spec,trades:{...spec.trades,[code]:{...entry,...changes}}})
-        return <details key={code} className="border-t border-slate-100 py-3">
+        return <details key={code} open={target===code||undefined} data-spec-target={target===code?"":undefined} className="scroll-mt-24 border-t border-slate-100 py-3">
           <summary className="cursor-pointer font-semibold text-slate-900"><span className="mr-3 font-mono text-[#ab3218]">{code}</span>{title}
             <span className="float-right font-normal text-slate-500">{entry.status||"Draft"}</span></summary>
           {code==="05" && <p className="mt-3">05.5 · Light steel frame building · {wall.code} · {wall.layers.find(l=>l.id==="frame").mm} mm frame · Review SANS 517 applicability.</p>}
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_160px]">
-            <label>Project requirements<textarea aria-label={code+" requirements"} className="mt-1 block w-full rounded-lg border border-slate-200 p-2 text-sm" rows={3} defaultValue={entry.notes??""} onBlur={e=>{if(e.target.value!==(entry.notes??""))patch({notes:e.target.value})}}/></label>
+            <label>Project requirements<textarea aria-label={code+" requirements"} className="mt-1 block w-full rounded-lg border border-slate-200 p-2 text-sm" rows={3} value={entry.notes??""} onChange={e=>patch({notes:e.target.value,status:"Draft"})}/></label>
             <Choice label="Review status" options={["Draft","For review","Reviewed","Not applicable"].map(v=>[v,v])} value={entry.status??"Draft"} change={status=>patch({status})}/>
+            {entry.status==="Reviewed"&&!entry.notes?.trim()&&<p className="text-amber-800">Add project requirements to complete this review.</p>}
           </div>
         </details>
       })}

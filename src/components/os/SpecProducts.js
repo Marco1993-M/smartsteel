@@ -1,11 +1,12 @@
 import {useState} from "react"
+import {assemblies} from "../../lib/specSchedule.mjs"
 import {standardWall} from "../../lib/smartSpec.mjs"
 import {exteriorFinishes} from "../../lib/exteriorFinishes.mjs"
 import {starterProducts} from "../../lib/specProducts.mjs"
 
 const input="mt-1 block w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2 py-2 text-sm text-slate-900"
 const button="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold hover:bg-stone-50"
-const layers=standardWall.layers
+const layers=[...new Map([...standardWall.layers,...assemblies.flatMap(a=>a.layers)].map(l=>[l.id,l])).values()]
 const layerName=id=>layers.find(l=>l.id===id)?.name
 const label=p=>[p.code,p.name,p.mm?p.mm+" mm":null].filter(Boolean).join(" · ")
 
@@ -51,8 +52,8 @@ function Editor({initial,products,close,save}) {
       {field("brand","Manufacturer")}{field("sku","Manufacturer code")}{field("supplier","Supplier")}
       {layer==="board" && select("board","Board type",["OSB","Shutterply"])}
       {layer==="cladding" && <label>Exterior finish<select className={input} name="finish" defaultValue={initial.finish}>{starterProducts.filter(p=>p.finish).map(p=><option value={p.finish} key={p.id}>{exteriorFinishes[p.finish][0]}</option>)}</select></label>}
-      {layer!=="wrap" && <div key={layer}>{field("mm",["frame","rails"].includes(layer)?"Section depth (mm)":"Thickness (mm)","number",!["cladding","insulation"].includes(layer))}</div>}
-      {select("unit","Unit",["m²","m","sheet","roll","each"])}
+      {layer!=="wrap" && <div key={layer}>{field("mm",["frame","rails"].includes(layer)?"Section depth (mm)":"Thickness (mm)","number",["frame","board","lining","rails"].includes(layer))}</div>}
+      {select("unit","Unit",["m²","m","sheet","roll","each","m³","kg"])}
       {select("status","Review status",["Draft","For review","Reviewed"])}
       {field("url","Data sheet link","url")}
     </div>
@@ -63,12 +64,12 @@ function Editor({initial,products,close,save}) {
   </form>
 }
 
-export default function SpecProducts({products,save,wall,wings,back}) {
+export default function SpecProducts({products,save,wall,wings,back,assemblies:records}) {
   const [filter,byLayer]=useState("")
   const [query,search]=useState("")
   const [editor,edit]=useState(null)
   const shown=products.filter(p=>(!filter||p.layer===filter)&&[p.name,p.code,p.sku,p.supplier,p.brand,layerName(p.layer)].join(" ").toLowerCase().includes(query.trim().toLowerCase()))
-  const selected=[...Object.values(wall.products??{}),...wings.map(w=>w.config.cladding?.finish===w.config.finish?w.config.cladding?.product:null)].filter(Boolean)
+  const selected=[...Object.values(records??{}).flatMap(a=>a.layers.map(l=>l.product)),...Object.values(wall.products??{}),...wings.map(w=>w.config.cladding?.finish===w.config.finish?w.config.cladding?.product:null)].filter(Boolean)
   return <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
     <div className="flex flex-wrap items-center gap-3"><h2 className="mr-auto font-serif text-2xl text-slate-950">Material & product library</h2>
       <button className={button} type="button" onClick={back}>View EW-01</button>
@@ -79,7 +80,7 @@ export default function SpecProducts({products,save,wall,wings,back}) {
       <div className="flex flex-wrap gap-2">
         <input className={input+" flex-1"} type="search" aria-label="Search products" placeholder="Search product, reference or supplier" value={query} onChange={e=>search(e.target.value)}/>
         <select className={input+" sm:!w-56"} aria-label="Filter by layer" value={filter} onChange={e=>byLayer(e.target.value)}>
-          <option value="">All EW-01 layers</option>{layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
+          <option value="">All assembly layers</option>{layers.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}
         </select>
       </div>
       {!shown.length && <p>No matching records.</p>}
