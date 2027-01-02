@@ -33,7 +33,7 @@ export function position(room,item,x,y,angle=item.angle) {
 
 export function manualLayout(room,items,doors,openings,dining) {
   const blocked=doorZones(room,doors.filter(d=>d.kind!=="Zone"))
-  const backing=doorZones(room,[...doors.filter(d=>d.kind==="Zone"),...openings.filter(d=>d.opening.kind==="Window")])
+  const backing=[...doorZones(room,doors.filter(d=>d.kind==="Zone")),...windowSpans(room,openings)]
   const pieces=items.map(item=>{
     const {x,y,w,h,angle}=position(room,item,item.x,item.y)
     const width=angle%180?h:w,height=angle%180?w:h
@@ -50,6 +50,32 @@ export function manualLayout(room,items,doors,openings,dining) {
     if(dining.some(hit)) warnings.add("Allow space for dining chairs")
     if(pieces.slice(0,i).some(q=>hit(q.box))) warnings.add("Furniture overlaps")
   }
-  return {social:true,manual:true,warnings:[...warnings],zones:[...blocked,...dining],
+  return {social:true,manual:true,backing,warnings:[...warnings],zones:[...blocked,...dining],
     placement:{pieces,wall:{angle:0},label:{x:room.x+room.w/2,y:room.y+room.h/2}}}
+}
+
+// Windows occupy the glazing span on their own wall, without a door swing.
+export function windowSpans(room,openings) {
+  return openings.filter(d=>d.opening.kind==="Window"&&d.sides.includes(room)).map(d=>{
+    const high=d.sides[0]===room
+    return d.vertical?{x:room.x+(high?room.w-.001:0),y:d.y-d.len/2,w:.001,h:d.len}:
+      {x:d.x-d.len/2,y:room.y+(high?room.h-.001:0),w:d.len,h:.001}
+  })
+}
+
+// Find the closest clear centre, including exact fits between two obstacles.
+export function focalPosition(room,item,angle,obstacles,preferred) {
+  const vertical=angle%180!==0
+  const k=vertical?"y":"x",size=vertical?"h":"w",span=room[size],half=item.w/2
+  if(span<item.w-1e-6)return null
+  const target=preferred??span/2
+  const candidates=[target,half,span-half,...obstacles.flatMap(b=>[b[k]-room[k]-half,b[k]-room[k]+b[size]+half])]
+  for(const along of candidates.sort((a,b)=>Math.abs(a-target)-Math.abs(b-target))){
+    if(along<half-1e-6||along>span-half+1e-6)continue
+    const p=position(room,item,along,along,angle)
+    const w=vertical?item.h:item.w,h=vertical?item.w:item.h
+    const box={x:room.x+p.x-w/2,y:room.y+p.y-h/2,w,h}
+    if(!obstacles.some(b=>overlaps(box,b)))return p
+  }
+  return null
 }

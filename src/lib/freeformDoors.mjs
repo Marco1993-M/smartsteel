@@ -1,3 +1,5 @@
+import {windowSpans,focalPosition} from "./manualLounge.mjs"
+import {doorZones} from "./fixtureGeometry.mjs"
 import { exposedEdges, garageOpenings } from "./freeformExterior.mjs"
 import { resolveOpenings } from "./planOpenings.mjs"
 import { diningLayout, livingLayout } from "./socialFurniture.mjs"
@@ -98,6 +100,28 @@ export function connectRooms(spaces,tags,ids,settings={},walls=[],items=[]) {
       const j=rooms.indexOf(living)
       fits[j].layout=livingLayout(living,allDoors,fits[i].layout,tags[j].furniture)
     }
+  }
+  for(const [i,fit] of fits.entries()){
+    if(fit?.layout?.focus!=="Fireplace")continue
+    const {room,layout}=fit
+    const windows=windowSpans(room,exterior.openings)
+    if(!windows.length)continue
+    const blocked=[...windows,...doorZones(room,allDoors),...fits.flatMap(f=>f?.layout?.dining&&f.layout.placement?[f.layout.placement.access]:[])]
+    layout.options=layout.options.filter(({wall,pieces,access})=>{
+      const fire=pieces.find(p=>p.kind==="focus")
+      const reverse=wall.angle>=180
+      const centre=fire.a+fire.w/2
+      const point=focalPosition(room,{kind:"focus",w:fire.w,h:fire.h},wall.angle,
+        [...blocked,access,...pieces.filter(p=>p!==fire).map(p=>p.box)],reverse?wall.span-centre:centre)
+      if(!point)return false
+      const along=wall.angle%180?point.y:point.x
+      fire.a=(reverse?wall.span-along:along)-fire.w/2
+      fire.box=wall.rect(fire.a,fire.b,fire.w,fire.h)
+      return true
+    })
+    layout.count=layout.options.length
+    layout.index=(tags[i].furniture?.index||0)%Math.max(1,layout.count)
+    layout.placement=layout.options[layout.index]
   }
   return {rooms,links,doors,fits,zones,exterior}
 }
