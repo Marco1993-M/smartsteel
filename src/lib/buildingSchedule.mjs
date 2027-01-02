@@ -92,7 +92,7 @@ export function buildingSchedule(root) {
     const report=level.deck?deckReport(level,wings):null
     rows.push({name:saved.name,id:saved.id,ffl:saved.ffl,level,plan,wings,report})
   }
-  const issues=[],stack=[],wings=[]
+  const issues=[],stack=[],wings=[],flues=[]
   const interior={datums:[],boxes:[],warnings:[]}
   const total={net:0,gross:ground.q?.gross??0,floor:ground.q?.floor??0,upper:0,roof:0,cladding:0,lining:0,
     windows:0,externalDoors:0,internalDoors:0,rails:0,stairs:0}
@@ -103,6 +103,20 @@ export function buildingSchedule(root) {
     Object.assign(row,measure(row))
     const add=issue=>issues.push({...issue,levelId:id,levelName:name})
     formChecks({...plan,level,report,wings:row.wings,groundPlan:ground}).forEach(add)
+    for(const [i,fit] of plan.fits.entries()){
+      if(fit?.room.type!=="living")continue
+      const layout=fit.layout
+      const fireplaces=(layout.placement?.pieces??[]).filter(p=>p.kind==="focus"&&(p.name??layout.focus)==="Fireplace")
+      if(!fireplaces.length&&!layout.manual&&layout.focus==="Fireplace")
+        add({group:"Fireplace",panel:"furniture",room:i,boxes:plan.spaces[i].cells,message:"No fireplace position found. Adjust furniture to show the flue."})
+      for(const {box} of fireplaces){
+        const x=(box.x+box.w/2)*1000,y=(box.y+box.h/2)*1000
+        flues.push({x,y,ffl})
+        if(rows.some(other=>other.ffl>ffl&&(other.level?.type==="storey"?other.plan.roofs.wings.some(w=>contains(w.base,{x,y})):
+          other.report?.cells.some(c=>c.solid&&contains(c,{x,y})))))
+          add({group:"Fireplace",panel:"furniture",room:i,boxes:plan.spaces[i].cells,message:"Review the proposed flue route through the floor above."})
+      }
+    }
     if(plan.q?.tooHigh)add({group:"Openings",panel:"opening",message:"Review opening above wall height"})
     if(level&&report){
       const inside=mezzanineModel([{...level,type:"mezzanine"}],row.wings)
@@ -149,5 +163,5 @@ export function buildingSchedule(root) {
     }
     stack.push({...plan,ffl,sourceJunctions:plan.roofs.junctions,roofs:{wings:local},covers,slab:level?row.floor:null,thickness:level?.thickness})
   }
-  return {rows,total,issues,coverings,interior,structure:{...ground,roofs:{wings,stack}}}
+  return {rows,total,issues,coverings,interior,structure:{...ground,roofs:{wings,stack,flues}}}
 }

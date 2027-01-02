@@ -40,6 +40,7 @@ export function smartModel({walls,roofs,doors,exterior,spec,interior,slab,thickn
           points:t.points.map(([x,z,y])=>[x,z+storey.ffl,y])})
       }
     }
+    addFlues(result.roof,roofs)
     return result
   }
   const layers={body:[],roof:[]}
@@ -246,4 +247,40 @@ export function smartModel({walls,roofs,doors,exterior,spec,interior,slab,thickn
     }
   }
   return layers
+}
+
+// Concept geometry only. The visible pipe starts at the finished roof surface.
+// Each piece is convex so section cuts and orthographic silhouettes share the mesh.
+function addFlues(layer,{wings,flues=[]}) {
+  for(const {x,y,ffl} of flues){
+    const host=wings.filter(w=>!w.covered&&w.config.height>ffl&&w.cells.some(c=>contains(c,{x,y})))
+      .sort((a,b)=>b.ffl-a.ffl)[0]
+    if(!host)continue
+    const planes=roofPlanes(host)
+    const surface=(a,b)=>Math.min(...planes.map(f=>f(a,b)))+105
+    const exit=surface(x,y)
+    const top=Math.max(exit+1050,host.config.height+host.rise+550)
+    const flue={x,y,host:host.key}
+    function round(part,r1,r2,lower,upper,color){
+      const solidId=layer.length
+      const ring=(radius,height)=>Array.from({length:24},(_,i)=>{
+        const angle=i*Math.PI/12,a=x+radius*Math.cos(angle),b=y+radius*Math.sin(angle)
+        return [a,typeof height==="function"?height(a,b):height,b]
+      })
+      const bottom=ring(r1,lower),cap=ring(r2,upper)
+      const tri=(...points)=>layer.push({points,color,solidId,flue,part})
+      for(let i=0;i<24;i++){
+        const j=(i+1)%24
+        tri(bottom[i],cap[i],cap[j]);tri(bottom[i],cap[j],bottom[j])
+        if(i>0&&i<23){tri(cap[0],cap[j],cap[i]);tri(bottom[0],bottom[i],bottom[j])}
+      }
+    }
+    const metal="#414344",trim="#777978"
+    round("flashing",205,205,(a,b)=>surface(a,b)-10,(a,b)=>surface(a,b)+18,trim)
+    round("collar",162,106,surface,exit+190,metal)
+    round("flue",100,100,exit+180,top,metal)
+    round("band",110,110,top-100,top-66,trim)
+    round("vent",78,78,top,top+85,"#242627")
+    round("cowl",165,50,top+85,top+150,metal)
+  }
 }
