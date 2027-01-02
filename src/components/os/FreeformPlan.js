@@ -13,7 +13,7 @@ import Elevations from "./Elevations"
 import {RoofDrawing,RoofPanel} from "./RoofPlan"
 import {roofPlan,rememberRoofs} from "../../lib/roofPlan.mjs"
 import LoungeControls from "./LoungeControls"
-import {captureLounge,manualLayout,position} from "../../lib/manualLounge.mjs"
+import {captureLounge,manualLayout,position,focalPosition} from "../../lib/manualLounge.mjs"
 import PresentationWalls from "./PresentationWalls"
 import {planStyle,penSet,pens,planWidthMM} from "../../lib/drawingStandard.mjs"
 import {FloorLayer,FloorControls} from "./FloorFinishes"
@@ -773,6 +773,28 @@ export default function FreeformPlan({initial,onSave,print=false,printLevel="",p
               {kind==="living" && <button className={button+" border border-slate-200"} onClick={()=>{
                 setPiece(0);adjustFurniture({pieces:captureLounge(rooms[room],layout),index:layout.index})
               }}>Arrange manually</button>}
+              {kind==="living" && layout.focus==="Fireplace" && layout.placement &&
+                <label className="block">Fireplace wall
+                  <select className={button+" w-full"} value={layout.placement.wall.angle} onChange={e=>{
+                    const angle=Number(e.target.value)
+                    const index=layout.options.findIndex(o=>o.wall.angle===angle)
+                    if(index>=0)return adjustFurniture({index})
+                    // If the seating group cannot rotate, move only the fireplace.
+                    const r=rooms[room],pieces=captureLounge(r,layout)
+                    const j=pieces.findIndex(p=>p.kind==="focus")
+                    const dining=fits.flatMap(f=>f?.layout?.dining&&f.layout.placement?[f.layout.placement.access]:[])
+                    const manual=manualLayout(r,pieces,exterior.doors,exterior.openings,dining)
+                    const fire=pieces[j]
+                    pieces[j]=focalPosition(r,fire,angle,[...manual.zones,...manual.backing,
+                      ...manual.placement.pieces.filter((_,i)=>i!==j).map(p=>p.box)])||
+                      position(r,fire,r.w/2,r.h/2,angle)
+                    setPiece(j)
+                    adjustFurniture({pieces,index:layout.index})
+                  }}>
+                    {["Bottom","Left","Top","Right"].map((side,i)=><option key={side} value={90*i}>{side} wall</option>)}
+                  </select>
+                  <span className="text-xs">If seating cannot rotate, the fireplace moves separately in manual mode.</span>
+                </label>}
               <FurnitureControls {...{layout,adjustFurniture,clearances}}/>
             </>}
             {clearances && <p>Checks cover furniture and fittings. Door positions affect placement. Check through routes separately.</p>}
