@@ -26,7 +26,7 @@ function projectFaces(data,axis,sign,x,y,wings) {
   for(const layer of Object.values(data)) {
     let i=0
     while(i<layer.length) {
-      const {solidId,color,covering,roofKey}=layer[i],points=[]
+      const {solidId,color,covering,roofKey,flue}=layer[i],points=[]
       const wing=roofKey==null?null:wings.find(w=>w.key===roofKey)
       const side=wing?.config.roof==="Gable" && (axis===0)===wing.vertical
       const start=side?(axis===0?wing.base.y:wing.base.x):0
@@ -54,10 +54,19 @@ function projectFaces(data,axis,sign,x,y,wings) {
         const front=r=>sign*r[k]+(sign>0?r[size]:0)
         depth=Math.max(front(base)+75,front(rect))+(color==="#d5d2ca"?2:1)
       }
+      // The near roof slope is projected as a single face. Draw its flue
+      // just in front of that face, leaving far-side pipes behind the ridge.
+      if(flue){
+        const host=wings.find(w=>w.key===flue.host)
+        const k=axis===0?"x":"y",size=axis===0?"w":"h"
+        if(host&&host.config.roof==="Gable"&&(axis===0)===host.vertical&&
+          sign*(flue[k]-host.base[k]-host.base[size]/2)>=0)
+          depth=sign*host.rect[k]+(sign>0?host.rect[size]:0)+3
+      }
       const slope=gable ? (side?covering:"") : covering && color==="#f4f1e9" && Math.max(...poly.map(p=>p[1]))-Math.min(...poly.map(p=>p[1]))>Math.abs(y(200)-y(0)) ? covering : ""
       const finish=finishKey(layer[i-1].finish)
       const key=JSON.stringify([depth,color,slope,finish,roofKey])
-      if(!groups.has(key)) groups.set(key,{color,depth,d:"",shadow:"",slope,finish,wing})
+      if(!groups.has(key)) groups.set(key,{color,flue,depth,d:"",shadow:"",slope,finish,wing})
       const group=groups.get(key)
       // A side-on ridge is one strip, even where roof cells meet.
       if(side && color==="#d5d2ca") {
@@ -136,7 +145,7 @@ export default function ElevationDrawing({data,axis,sign,x,y,scale,left,right,ze
       })
       return <path key={row} d={"M"+(left-30)+" "+grade+"L"+pts.join("L")+"V"+grade+"Z"} fill={row?"#e6e6e6":hatch("trees")}/>
     })}
-    {groups.map(({color,d,slope,finish,depth,wing,shadow},i)=>{
+    {groups.map(({color,d,slope,finish,depth,wing,shadow,flue},i)=>{
       const distance=Math.max(0,Math.min(1,(near-depth)/Math.max(1000,Math.min(7000,near-far))))
       const pen=1-.48*distance
       const grey=Math.round(36+119*distance)
@@ -147,6 +156,7 @@ export default function ElevationDrawing({data,axis,sign,x,y,scale,left,right,ze
         <path d={d} stroke={wall} strokeWidth=".9" fill={wall}/>
         {finish!=="plaster" && <path d={d} opacity={pen} fill={hatch(finish)}/>}
       </g>
+      if(flue)return <path key={i} data-flue="" d={d} stroke={line} strokeWidth={1.1*pen} fill={color==="#777978"?"#aaa":color==="#242627"?"#444":"#686868"}/>
       const [fill,stroke,weight]=styles[color]??["#aaaaaa",ink,.65]
       if(color==="#f4f1e9") {
         const base=wing?.base
